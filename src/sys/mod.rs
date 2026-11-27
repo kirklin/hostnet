@@ -2,6 +2,9 @@
 //! they changed.
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
+pub(crate) mod unix;
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
 mod linux;
 #[cfg(any(target_os = "linux", target_os = "android"))]
-pub(crate) use linux::owner;
+pub(crate) use linux::{links, owner, routes};
