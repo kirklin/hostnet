@@ -5,6 +5,8 @@
 mod ioctl;
 pub(crate) mod links;
 pub(crate) mod owner;
+#[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "openbsd", test))]
+pub(crate) mod pf;
 pub(crate) mod routes;
 pub(crate) mod socket;
 

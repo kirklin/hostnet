@@ -162,7 +162,11 @@ pub fn set_transparent(socket: &impl Handle, on: bool) -> io::Result<()> {
 
 /// Where a connection was going before a packet filter redirected it to this host: the
 /// address its first packet was sent to.
-#[cfg(any(target_os = "linux", target_os = "android"))]
+///
+/// Linux and Android keep the address with the connection. On macOS, FreeBSD and OpenBSD the
+/// packet filter is asked through its device, `/dev/pf`, which takes the privilege to open
+/// it; a connection the filter did not redirect is [`io::ErrorKind::NotFound`] there.
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "macos", target_os = "freebsd", target_os = "openbsd"))]
 pub fn original_destination(socket: &impl Handle) -> io::Result<std::net::SocketAddr> {
     sys::original_destination(socket)
 }

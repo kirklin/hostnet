@@ -17,6 +17,9 @@ fn set<T>(socket: &impl AsFd, level: libc::c_int, option: libc::c_int, value: &T
     if set == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
 }
 
+#[cfg(any(target_os = "macos", target_os = "freebsd", target_os = "openbsd"))]
+pub(crate) use super::pf::original_destination;
+
 /// The family is that of the address the socket has, which a socket that was not bound has
 /// too: an address of all zeros.
 pub(crate) fn family(socket: &impl AsFd) -> io::Result<Family> {
