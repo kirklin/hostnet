@@ -32,14 +32,7 @@ pub mod resolvers;
 pub mod routes;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod rules;
-#[cfg(any(
-    target_os = "linux",
-    target_os = "android",
-    target_vendor = "apple",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "openbsd"
-))]
+#[cfg(not(target_os = "illumos"))]
 pub mod socket;
 #[cfg(any(
     target_os = "linux",
