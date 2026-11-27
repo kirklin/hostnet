@@ -92,7 +92,17 @@ fn the_way_to_the_host_itself_is_found() {
 fn a_new_interface_is_listed_with_what_it_was_given() {
     let device = tun("hostnet-list", "10.97.1.1/24", "fd97:1::1/64");
     device.set_mtu(1380).unwrap();
-    let link = links::get(device.index()).unwrap();
+    // The system may still be checking that the addresses it gave the new interface are its
+    // own; the link is compared with the list once it is done.
+    let start = Instant::now();
+    let link = loop {
+        let link = links::get(device.index()).unwrap();
+        if !link.addresses.iter().any(|address| address.tentative) {
+            break link;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "{link:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    };
     assert_eq!(link.name, device.name().unwrap());
     assert_eq!(link.kind, Kind::Ip);
     assert_eq!(link.mtu, 1380);
@@ -102,7 +112,8 @@ fn a_new_interface_is_listed_with_what_it_was_given() {
     assert_eq!(link.address(Family::V4), Some(ip("10.97.1.1")));
     assert_eq!(link.address(Family::V6), Some(ip("fd97:1::1")));
     assert_eq!(links::named(&link.name).unwrap().index, link.index);
-    assert!(links::list().unwrap().contains(&link));
+    let listed = links::list().unwrap();
+    assert!(listed.contains(&link), "{link:?} is not in {listed:?}");
 }
 
 #[test]
