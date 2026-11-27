@@ -168,6 +168,12 @@ pub(crate) fn remove(route: &Route) -> io::Result<()> {
     removed
 }
 
+/// Removes the route through a router that is bound to its interface, and leaves one with
+/// the same router that is bound to none.
+pub(crate) fn remove_bound(route: &Route) -> io::Result<()> {
+    send(RTM_DELETE, route, false, None).map(drop).map_err(named)
+}
+
 pub(crate) fn lookup(lookup: &Lookup) -> io::Result<Route> {
     let host = ipnet::IpNet::new(lookup.destination, if lookup.destination.is_ipv4() { 32 } else { 128 }).expect("the length of an address");
     let mut question = Route::new(host);

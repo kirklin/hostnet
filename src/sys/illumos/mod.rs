@@ -7,6 +7,8 @@ pub(crate) mod mib;
 pub(crate) mod procfs;
 
 #[cfg(target_os = "illumos")]
+pub(crate) mod bound;
+#[cfg(target_os = "illumos")]
 pub(crate) mod links;
 #[cfg(target_os = "illumos")]
 pub(crate) mod owner;

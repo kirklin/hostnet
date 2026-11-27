@@ -4,7 +4,6 @@
 use std::net::IpAddr;
 
 mod cover;
-#[cfg(not(target_os = "illumos"))]
 mod divert;
 pub mod links;
 mod monitor;
@@ -14,13 +13,11 @@ pub mod routes;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod rules;
 pub mod socket;
-#[cfg(not(target_os = "illumos"))]
 mod state;
 mod sys;
 mod watch;
 
 pub use cover::cover;
-#[cfg(not(target_os = "illumos"))]
 pub use divert::{Builder as DivertBuilder, Divert, Exemption};
 pub use monitor::{Builder as MonitorBuilder, DefaultRoute, Monitor, Reporter};
 pub use owner::{Owner, Protocol, owner, set_owner_finder};
