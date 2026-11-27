@@ -5,3 +5,4 @@ mod netlink;
 pub(crate) mod owner;
 pub(crate) mod routes;
 pub(crate) mod rules;
+pub(crate) mod socket;
