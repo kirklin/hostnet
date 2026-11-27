@@ -3,7 +3,6 @@ name = "hostnet"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-publish = false
 description = "The network settings of a host on Linux, Android, the Apple systems, FreeBSD, NetBSD, OpenBSD, illumos and Windows: interfaces, addresses, routes, policy rules and resolvers, read, changed and watched, sockets bound to an interface, and the process that owns a socket"
 license = "MIT"
 repository = "https://github.com/kirklin/hostnet"
