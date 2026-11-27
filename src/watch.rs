@@ -79,6 +79,29 @@ impl<T: Item> Shared<T> {
         }
     }
 
+    /// Has `waker` woken at the next change, and returns how many times the set has changed
+    /// so far.
+    pub fn listen(&self, waker: &Waker) -> u64 {
+        let mut state = self.lock();
+        state.listen(waker);
+        state.generation
+    }
+
+    /// How many times the set has changed.
+    pub fn generation(&self) -> u64 {
+        self.lock().generation
+    }
+
+    /// Why the set is no longer followed, if it is not.
+    pub fn failure(&self) -> Option<io::Error> {
+        self.lock().failure()
+    }
+
+    /// Calls `read` with the set as it is now, in the order of its keys.
+    pub fn read<R>(&self, read: impl FnOnce(&mut dyn Iterator<Item = &T>) -> R) -> R {
+        read(&mut self.lock().current.values())
+    }
+
     /// The thing is there, as `item` has it.
     #[cfg_attr(not(any(target_os = "linux", target_os = "android")), allow(dead_code))]
     pub fn set(&self, item: T) {
@@ -146,6 +169,11 @@ impl<T: Item> Shared<T> {
     /// The set as it is now, in the order of its keys.
     pub fn snapshot(&self) -> Vec<T> {
         self.lock().current.values().cloned().collect()
+    }
+
+    /// The thing with this key as it is now.
+    pub fn get(&self, key: &T::Key) -> Option<T> {
+        self.lock().current.get(key).cloned()
     }
 }
 
@@ -275,6 +303,11 @@ impl<T: Watched> Watcher<T> {
     /// Waits for the next change, blocking the thread.
     pub fn blocking_next(&mut self) -> io::Result<Change<T>> {
         block_on(|cx| self.poll_next(cx))
+    }
+
+    /// The watcher's copy of the set, for what follows it besides the reader.
+    pub(crate) fn shared(&self) -> &Arc<Shared<T>> {
+        &self.shared
     }
 }
 
