@@ -58,11 +58,12 @@ function main(): void {
     console.log(`Android ${shell("getprop ro.build.version.release").out}, ${shell("uname -rm").out}`);
     // The emulator joins its Wi-Fi network some time after it has started, and its default
     // network changes when it has. The tests run on a network that stays: the Wi-Fi is off
-    // while they run, and they begin once no rule of the system names it.
+    // while they run, and they begin once no rule of the system names it and the rule of the
+    // default network is there, at 31000 since Android 12 and at 22000 before.
     shell("svc wifi disable");
     const settled = () => {
       const rules = shell("ip rule").out;
-      return !rules.includes("wlan") && /^31000:.* lookup \S+/m.test(rules);
+      return !rules.includes("wlan") && /^\d+:\s+from all fwmark 0x0\/0xffff iif lo lookup \S+\s*$/m.test(rules);
     };
     for (let i = 0; i < 120 && !settled(); i += 1) {
       spawnSync("sleep", ["0.5"]);
