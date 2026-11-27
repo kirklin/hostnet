@@ -2,7 +2,14 @@
 //! so and are ignored by default: `cargo test -- --ignored --test-threads=1` as root, or one
 //! of the scripts in `scripts/`.
 
-#![cfg(any(target_os = "linux", target_os = "android"))]
+#![cfg(any(
+    target_os = "linux",
+    target_os = "android",
+    target_vendor = "apple",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd"
+))]
 
 use std::io;
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
