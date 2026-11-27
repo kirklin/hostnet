@@ -13,8 +13,10 @@ use netlink_sys::{Socket, SocketAddr};
 pub(crate) const RTNLGRP_LINK: u32 = 1;
 pub(crate) const RTNLGRP_IPV4_IFADDR: u32 = 5;
 pub(crate) const RTNLGRP_IPV4_ROUTE: u32 = 7;
+pub(crate) const RTNLGRP_IPV4_RULE: u32 = 8;
 pub(crate) const RTNLGRP_IPV6_IFADDR: u32 = 9;
 pub(crate) const RTNLGRP_IPV6_ROUTE: u32 = 11;
+pub(crate) const RTNLGRP_IPV6_RULE: u32 = 19;
 
 /// What the kernel may have queued for a socket that listens to groups before it drops
 /// messages and reports the loss.

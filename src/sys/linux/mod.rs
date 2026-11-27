@@ -4,3 +4,4 @@ pub(crate) mod links;
 mod netlink;
 pub(crate) mod owner;
 pub(crate) mod routes;
+pub(crate) mod rules;
