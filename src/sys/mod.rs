@@ -7,4 +7,4 @@ pub(crate) mod unix;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod linux;
 #[cfg(any(target_os = "linux", target_os = "android"))]
-pub(crate) use linux::{divert, links, owner, routes, rules, socket};
+pub(crate) use linux::{divert, links, owner, resolvers, routes, rules, socket};

@@ -14,6 +14,10 @@ categories = ["network-programming", "os"]
 [features]
 # Watchers as streams of changes.
 futures = ["dep:futures-core"]
+# Asking a DHCP server which resolvers it hands out.
+dhcp = ["dep:dhcproto", "dep:etherparse"]
+# Setting the resolvers of an interface on a Linux that runs systemd-resolved.
+resolved = ["dep:zbus"]
 
 [dependencies]
 ipnet = "2"
@@ -22,13 +26,19 @@ ipnet = "2"
 libc = "0.2.180"
 
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
+dhcproto = { version = "0.15", optional = true }
+etherparse = { version = "0.21", optional = true }
 futures-core = { version = "0.3.34", optional = true }
+resolv-conf = "0.7.6"
 socket2 = { version = "0.6.5", features = ["all"] }
 netlink-packet-core = "0.9"
 netlink-packet-netfilter = "0.4"
 netlink-packet-route = "0.34"
 netlink-packet-sock-diag = "0.5"
 netlink-sys = { version = "0.9", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5.19", optional = true }
 
 [dev-dependencies]
 proptest = "1.12"

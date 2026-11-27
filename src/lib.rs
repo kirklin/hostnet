@@ -13,6 +13,8 @@ mod monitor;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod owner;
 #[cfg(any(target_os = "linux", target_os = "android"))]
+pub mod resolvers;
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod routes;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod rules;
