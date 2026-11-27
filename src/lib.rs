@@ -4,14 +4,7 @@
 use std::net::IpAddr;
 
 mod cover;
-#[cfg(any(
-    target_os = "linux",
-    target_os = "android",
-    target_vendor = "apple",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "openbsd"
-))]
+#[cfg(not(target_os = "illumos"))]
 mod divert;
 #[cfg(not(target_os = "illumos"))]
 pub mod links;
@@ -34,14 +27,7 @@ pub mod routes;
 pub mod rules;
 #[cfg(not(target_os = "illumos"))]
 pub mod socket;
-#[cfg(any(
-    target_os = "linux",
-    target_os = "android",
-    target_vendor = "apple",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "openbsd"
-))]
+#[cfg(not(target_os = "illumos"))]
 mod state;
 #[cfg(not(target_os = "illumos"))]
 mod sys;
@@ -49,14 +35,7 @@ mod sys;
 mod watch;
 
 pub use cover::cover;
-#[cfg(any(
-    target_os = "linux",
-    target_os = "android",
-    target_vendor = "apple",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "openbsd"
-))]
+#[cfg(not(target_os = "illumos"))]
 pub use divert::{Builder as DivertBuilder, Divert, Exemption};
 #[cfg(not(target_os = "illumos"))]
 pub use monitor::{Builder as MonitorBuilder, DefaultRoute, Monitor, Reporter};
