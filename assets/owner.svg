@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 920" width="1320" height="920">
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #fff; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .title { font-size: 30px; font-weight: 600; }
+    .tick { font-size: 20px; }
+    .axis { font-size: 22px; }
+    .section { font-size: 21px; }
+    .value { font-size: 22px; }
+    .label { font-size: 21px; }
+    .caption { font-size: 22px; font-style: italic; fill: #e6e6e6; }
+    .bar { stroke: #fff; stroke-opacity: 0.9; stroke-width: 1.5; }
+  </style>
+  <rect width="1320" height="920" fill="#000"/>
+
+  <text class="title" x="32" y="48">Finding the process behind a connection</text>
+
+  <g stroke="#fff" stroke-width="2">
+    <line x1="218" y1="103" x2="218" y2="740"/>
+    <line x1="217" y1="740" x2="1290" y2="740"/>
+    <line x1="208" y1="103" x2="218" y2="103"/>
+    <line x1="208" y1="261.25" x2="218" y2="261.25"/>
+    <line x1="208" y1="419.5" x2="218" y2="419.5"/>
+    <line x1="208" y1="577.75" x2="218" y2="577.75"/>
+    <line x1="208" y1="736" x2="218" y2="736"/>
+  </g>
+  <g class="mono tick" text-anchor="end" dominant-baseline="central">
+    <text x="196" y="103">10</text>
+    <text x="196" y="261.25">7.5</text>
+    <text x="196" y="419.5">5</text>
+    <text x="196" y="577.75">2.5</text>
+    <text x="196" y="736">0</text>
+  </g>
+  <text class="axis" transform="translate(70 420) rotate(-90)" text-anchor="middle">milliseconds (lower is better)</text>
+
+  <line x1="754" y1="103" x2="754" y2="736" stroke="#8a8a8a" stroke-width="2" stroke-dasharray="2 7"/>
+  <g class="section" text-anchor="middle">
+    <text x="486" y="126">Linux</text>
+    <text x="1022" y="126">macOS</text>
+  </g>
+
+  <rect class="bar" x="287" y="653.1" width="86" height="82.9" rx="3" fill="#4F9BF7"/>
+  <rect class="bar" x="443" y="584.1" width="86" height="151.9" rx="3" fill="#5C5C5C"/>
+  <rect class="bar" x="599" y="562.8" width="86" height="173.2" rx="3" fill="#5C5C5C"/>
+  <rect class="bar" x="823" y="533.4" width="86" height="202.6" rx="3" fill="#4F9BF7"/>
+  <rect class="bar" x="979" y="269.5" width="86" height="466.5" rx="3" fill="#5C5C5C"/>
+  <rect class="bar" x="1135" y="246.7" width="86" height="489.3" rx="3" fill="#5C5C5C"/>
+
+  <g class="value" text-anchor="middle">
+    <text x="330" y="641">1.31</text>
+    <text x="486" y="572">2.40</text>
+    <text x="642" y="551">2.74</text>
+    <text x="866" y="521">3.20</text>
+    <text x="1022" y="257">7.37</text>
+    <text x="1178" y="235">7.73</text>
+  </g>
+
+  <g class="label" text-anchor="middle">
+    <text x="330" y="776">hostnet</text>
+    <text x="486" y="776">netsock</text>
+    <text x="642" y="776">netstat2</text>
+    <text x="866" y="776">hostnet</text>
+    <text x="1022" y="776">netsock</text>
+    <text x="1178" y="776">netstat2</text>
+  </g>
+
+  <text class="caption" x="32" y="852">The time it takes to find which process holds one of a thousand open TCP connections.</text>
+  <text class="caption" x="32" y="886">Measured against netsock 0.9.0 and netstat2 0.11.2, medians of 200 lookups.</text>
+</svg>

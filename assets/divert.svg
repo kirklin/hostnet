@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 560" width="1320" height="560">
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #fff; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .title { font-size: 30px; font-weight: 600; }
+    .name { font-size: 22px; font-weight: 600; }
+    .sub { font-size: 15px; }
+    .note { font-size: 16px; fill: #9a9a9a; }
+    .caption { font-size: 22px; font-style: italic; fill: #e6e6e6; }
+    .box { stroke: #fff; stroke-opacity: 0.9; stroke-width: 1.5; }
+    .on-light { fill: #000; }
+    .flow { stroke: #fff; stroke-width: 2; fill: none; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#fff"/>
+    </marker>
+  </defs>
+  <rect width="1320" height="560" fill="#000"/>
+
+  <text class="title" x="32" y="48">Traffic into one interface</text>
+
+  <g text-anchor="middle">
+    <rect class="box" x="64" y="206" width="190" height="110" rx="6" fill="#5C5C5C"/>
+    <text class="name" x="159" y="256">Applications</text>
+    <text class="sub" x="159" y="286">every socket of the host</text>
+
+    <rect class="box" x="350" y="206" width="210" height="110" rx="6" fill="#4F9BF7"/>
+    <text class="name on-light" x="455" y="256">Divert</text>
+    <text class="sub on-light" x="455" y="286">routes · rules · filters</text>
+
+    <rect class="box" x="700" y="110" width="210" height="110" rx="6" fill="#F6E3A0"/>
+    <text class="name on-light" x="805" y="160">Your interface</text>
+    <text class="sub on-light" x="805" y="190">tun0 · utun4 · Wintun</text>
+
+    <rect class="box" x="1030" y="110" width="226" height="110" rx="6" fill="#5C5C5C"/>
+    <text class="name" x="1143" y="160">Your program</text>
+    <text class="sub" x="1143" y="190">reads the packets</text>
+
+    <rect class="box" x="1030" y="320" width="226" height="110" rx="6" fill="#5C5C5C"/>
+    <text class="name" x="1143" y="370">The network</text>
+    <text class="sub" x="1143" y="400">eth0 · en0 · Ethernet</text>
+  </g>
+
+  <g class="flow" marker-end="url(#arrow)">
+    <line x1="260" y1="261" x2="344" y2="261"/>
+    <path d="M566 240 L640 165 L694 165"/>
+    <path d="M566 282 L640 375 L1024 375"/>
+    <line x1="916" y1="165" x2="1024" y2="165"/>
+    <line x1="1143" y1="226" x2="1143" y2="314"/>
+  </g>
+
+  <g>
+    <text class="mono note" x="590" y="140" text-anchor="middle">chosen destinations</text>
+    <text class="mono note" x="800" y="402" text-anchor="middle">everything else, as before</text>
+    <text class="mono note" x="1126" y="276" text-anchor="end">its own sockets, set apart</text>
+  </g>
+
+  <text class="caption" x="32" y="484">What the host sends to the prefixes you choose goes into your interface. The sockets of the</text>
+  <text class="caption" x="32" y="518">program that reads it are set apart and leave the way they left before.</text>
+</svg>

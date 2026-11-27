@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 500" width="1320" height="500">
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #fff; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .title { font-size: 30px; font-weight: 600; }
+    .section { font-size: 21px; }
+    .name { font-size: 22px; font-weight: 600; }
+    .sub { font-size: 15px; }
+    .note { font-size: 16px; fill: #9a9a9a; }
+    .caption { font-size: 22px; font-style: italic; fill: #e6e6e6; }
+    .box { stroke: #fff; stroke-opacity: 0.9; stroke-width: 1.5; }
+    .on-light { fill: #000; }
+    .flow { stroke: #fff; stroke-width: 2; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#fff"/>
+    </marker>
+  </defs>
+  <rect width="1320" height="500" fill="#000"/>
+
+  <text class="title" x="32" y="48">Where it sits</text>
+
+  <g class="section" text-anchor="middle">
+    <text x="306" y="116">The system</text>
+    <text x="1000" y="116">Your process</text>
+  </g>
+  <line x1="640" y1="88" x2="640" y2="184" stroke="#8a8a8a" stroke-width="2" stroke-dasharray="2 7"/>
+  <line x1="640" y1="316" x2="640" y2="372" stroke="#8a8a8a" stroke-width="2" stroke-dasharray="2 7"/>
+
+  <g text-anchor="middle">
+    <rect class="box" x="64" y="150" width="230" height="88" rx="6" fill="#5C5C5C"/>
+    <text class="name" x="179" y="188">Interfaces</text>
+    <text class="sub" x="179" y="216">flags · MTU · addresses</text>
+
+    <rect class="box" x="318" y="150" width="230" height="88" rx="6" fill="#5C5C5C"/>
+    <text class="name" x="433" y="188">Routes</text>
+    <text class="sub" x="433" y="216">tables · policy rules</text>
+
+    <rect class="box" x="64" y="262" width="230" height="88" rx="6" fill="#5C5C5C"/>
+    <text class="name" x="179" y="300">Resolvers</text>
+    <text class="sub" x="179" y="328">servers · search domains</text>
+
+    <rect class="box" x="318" y="262" width="230" height="88" rx="6" fill="#5C5C5C"/>
+    <text class="name" x="433" y="300">Sockets</text>
+    <text class="sub" x="433" y="328">options · owning process</text>
+
+    <rect class="box" x="736" y="170" width="200" height="160" rx="6" fill="#4F9BF7"/>
+    <text class="name on-light" x="836" y="242">hostnet</text>
+    <text class="sub on-light" x="836" y="272">list · change · watch</text>
+
+    <rect class="box" x="1030" y="170" width="226" height="160" rx="6" fill="#5C5C5C"/>
+    <text class="name" x="1143" y="242">Your code</text>
+    <text class="sub" x="1143" y="272">decides where packets go</text>
+  </g>
+
+  <g class="flow" marker-end="url(#arrow)">
+    <line x1="556" y1="226" x2="730" y2="226"/>
+    <line x1="730" y1="274" x2="556" y2="274"/>
+    <line x1="942" y1="226" x2="1024" y2="226"/>
+    <line x1="1024" y1="274" x2="942" y2="274"/>
+  </g>
+
+  <g text-anchor="middle">
+    <text class="mono note" x="643" y="210">what changed</text>
+    <text class="mono note" x="643" y="300">what to set</text>
+  </g>
+
+  <text class="caption" x="32" y="424">The settings a system keeps for its network, read, changed and followed as they change, in the</text>
+  <text class="caption" x="32" y="458">same way on every system.</text>
+</svg>

@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 620" width="1320" height="620">
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #fff; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .title { font-size: 30px; font-weight: 600; }
+    .name { font-size: 28px; font-weight: 600; }
+    .desc { font-size: 18px; fill: #9a9a9a; }
+    .note { font-size: 17px; fill: #9a9a9a; }
+    .layer { fill: #0e0e0e; stroke: #2e2e2e; stroke-width: 1.5; }
+    .chip { stroke: #fff; stroke-opacity: 0.9; stroke-width: 1.5; }
+    .on-light { fill: #000; font-size: 19px; font-weight: 500; }
+    .on-dark { fill: #fff; font-size: 17px; font-weight: 500; }
+  </style>
+  <rect width="1320" height="620" fill="#000"/>
+
+  <text class="title" x="32" y="48">Architecture</text>
+
+  <rect class="layer" x="32" y="96" width="1256" height="150" rx="14"/>
+  <text class="name" x="64" y="150">hostnet</text>
+  <text class="desc" x="64" y="182">what a program</text>
+  <text class="desc" x="64" y="204">calls</text>
+  <g dominant-baseline="central" text-anchor="middle">
+    <rect class="chip" x="300" y="124" width="112" height="56" rx="8" fill="#4F9BF7"/>
+    <text class="on-light" x="356" y="152">links</text>
+    <rect class="chip" x="422" y="124" width="112" height="56" rx="8" fill="#4F9BF7"/>
+    <text class="on-light" x="478" y="152">routes</text>
+    <rect class="chip" x="544" y="124" width="112" height="56" rx="8" fill="#4F9BF7"/>
+    <text class="on-light" x="600" y="152">rules</text>
+    <rect class="chip" x="666" y="124" width="112" height="56" rx="8" fill="#4F9BF7"/>
+    <text class="on-light" x="722" y="152">Monitor</text>
+    <rect class="chip" x="788" y="124" width="112" height="56" rx="8" fill="#4F9BF7"/>
+    <text class="on-light" x="844" y="152">Divert</text>
+    <rect class="chip" x="910" y="124" width="112" height="56" rx="8" fill="#4F9BF7"/>
+    <text class="on-light" x="966" y="152">socket</text>
+    <rect class="chip" x="1032" y="124" width="112" height="56" rx="8" fill="#4F9BF7"/>
+    <text class="on-light" x="1088" y="152">owner</text>
+    <rect class="chip" x="1154" y="124" width="112" height="56" rx="8" fill="#4F9BF7"/>
+    <text class="on-light" x="1210" y="152">resolvers</text>
+  </g>
+  <text class="mono note" x="300" y="220">list · get · add · replace · remove · lookup · watch</text>
+
+  <rect class="layer" x="32" y="266" width="1256" height="150" rx="14"/>
+  <text class="name" x="64" y="320">watching</text>
+  <text class="desc" x="64" y="352">no runtime</text>
+  <text class="desc" x="64" y="374">of its own</text>
+  <g dominant-baseline="central" text-anchor="middle">
+    <rect class="chip" x="300" y="294" width="300" height="56" rx="8" fill="#F6E3A0"/>
+    <text class="on-light" x="450" y="322">a set kept up to date</text>
+    <rect class="chip" x="616" y="294" width="300" height="56" rx="8" fill="#F6E3A0"/>
+    <text class="on-light" x="766" y="322">changes since the last read</text>
+    <rect class="chip" x="932" y="294" width="300" height="56" rx="8" fill="#F6E3A0"/>
+    <text class="on-light" x="1082" y="322">one thread for every watcher</text>
+  </g>
+  <text class="mono note" x="300" y="390">async · poll_ · try_ · blocking_, on any runtime or none</text>
+
+  <rect class="layer" x="32" y="436" width="1256" height="150" rx="14"/>
+  <text class="name" x="64" y="490">backends</text>
+  <text class="desc" x="64" y="522">one for</text>
+  <text class="desc" x="64" y="544">each system</text>
+  <g dominant-baseline="central" text-anchor="middle">
+    <rect class="chip" x="300" y="464" width="96" height="56" rx="8" fill="#5C5C5C"/>
+    <text class="on-dark" x="348" y="492">Linux</text>
+    <rect class="chip" x="407" y="464" width="96" height="56" rx="8" fill="#5C5C5C"/>
+    <text class="on-dark" x="455" y="492">Android</text>
+    <rect class="chip" x="514" y="464" width="96" height="56" rx="8" fill="#5C5C5C"/>
+    <text class="on-dark" x="562" y="492">macOS</text>
+    <rect class="chip" x="621" y="464" width="96" height="56" rx="8" fill="#5C5C5C"/>
+    <text class="on-dark" x="669" y="492">iOS</text>
+    <rect class="chip" x="728" y="464" width="96" height="56" rx="8" fill="#5C5C5C"/>
+    <text class="on-dark" x="776" y="492">FreeBSD</text>
+    <rect class="chip" x="835" y="464" width="96" height="56" rx="8" fill="#5C5C5C"/>
+    <text class="on-dark" x="883" y="492">NetBSD</text>
+    <rect class="chip" x="942" y="464" width="96" height="56" rx="8" fill="#5C5C5C"/>
+    <text class="on-dark" x="990" y="492">OpenBSD</text>
+    <rect class="chip" x="1049" y="464" width="96" height="56" rx="8" fill="#5C5C5C"/>
+    <text class="on-dark" x="1097" y="492">illumos</text>
+    <rect class="chip" x="1156" y="464" width="96" height="56" rx="8" fill="#5C5C5C"/>
+    <text class="on-dark" x="1204" y="492">Windows</text>
+  </g>
+  <text class="mono note" x="300" y="560">rtnetlink · routing socket · sysctl · MIB2 · IP Helper · WFP</text>
+</svg>
