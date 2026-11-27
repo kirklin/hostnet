@@ -4,8 +4,14 @@
 use std::net::IpAddr;
 
 mod cover;
+#[cfg(any(target_os = "linux", target_os = "android"))]
+mod owner;
+#[cfg(any(target_os = "linux", target_os = "android"))]
+mod sys;
 
 pub use cover::cover;
+#[cfg(any(target_os = "linux", target_os = "android"))]
+pub use owner::{Owner, Protocol, owner, set_owner_finder};
 
 /// One of the two families of addresses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
