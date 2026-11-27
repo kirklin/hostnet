@@ -34,4 +34,4 @@ pub(crate) use routed as divert;
 #[cfg(windows)]
 pub(crate) mod windows;
 #[cfg(windows)]
-pub(crate) use windows::{links, owner, routes, socket};
+pub(crate) use windows::{links, owner, resolvers, routes, socket};

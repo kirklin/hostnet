@@ -4,6 +4,7 @@ pub(crate) mod firewall;
 mod ip;
 pub(crate) mod links;
 pub(crate) mod owner;
+pub(crate) mod resolvers;
 pub(crate) mod routes;
 pub(crate) mod socket;
 mod worker;

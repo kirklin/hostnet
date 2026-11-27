@@ -12,14 +12,7 @@ pub mod links;
 mod monitor;
 #[cfg(not(target_os = "illumos"))]
 mod owner;
-#[cfg(any(
-    target_os = "linux",
-    target_os = "android",
-    target_vendor = "apple",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "openbsd"
-))]
+#[cfg(not(target_os = "illumos"))]
 pub mod resolvers;
 #[cfg(not(target_os = "illumos"))]
 pub mod routes;
