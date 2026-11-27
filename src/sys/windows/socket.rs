@@ -90,7 +90,8 @@ pub(crate) fn set_dscp(socket: &impl AsSocket, dscp: u8) -> io::Result<()> {
     if family(socket)? == Family::V6 {
         match set(socket, IPPROTO_IPV6, windows_sys::Win32::Networking::WinSock::IPV6_TCLASS, u32::from(dscp) << 2) {
             Err(error) if matches!(error.raw_os_error(), Some(10042 | 10022)) => {}
-            set => return set,
+            Err(error) => return Err(error),
+            Ok(()) => {}
         }
     }
 
