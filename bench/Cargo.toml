@@ -1,0 +1,20 @@
+[package]
+name = "hostnet-bench"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Finding the process behind a connection with hostnet, netstat2 or netsock, measured the same way"
+
+[[bin]]
+name = "owner"
+path = "src/main.rs"
+
+[dependencies]
+hostnet = { path = ".." }
+netstat2 = "0.11.2"
+netsock = "0.9.0"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.180"
+
+[workspace]
