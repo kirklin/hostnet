@@ -13,32 +13,11 @@ mod cover;
     target_os = "openbsd"
 ))]
 mod divert;
-#[cfg(any(
-    target_os = "linux",
-    target_os = "android",
-    target_vendor = "apple",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "openbsd"
-))]
+#[cfg(not(target_os = "illumos"))]
 pub mod links;
-#[cfg(any(
-    target_os = "linux",
-    target_os = "android",
-    target_vendor = "apple",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "openbsd"
-))]
+#[cfg(not(target_os = "illumos"))]
 mod monitor;
-#[cfg(any(
-    target_os = "linux",
-    target_os = "android",
-    target_vendor = "apple",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "openbsd"
-))]
+#[cfg(not(target_os = "illumos"))]
 mod owner;
 #[cfg(any(
     target_os = "linux",
@@ -49,14 +28,7 @@ mod owner;
     target_os = "openbsd"
 ))]
 pub mod resolvers;
-#[cfg(any(
-    target_os = "linux",
-    target_os = "android",
-    target_vendor = "apple",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "openbsd"
-))]
+#[cfg(not(target_os = "illumos"))]
 pub mod routes;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod rules;
@@ -78,23 +50,9 @@ pub mod socket;
     target_os = "openbsd"
 ))]
 mod state;
-#[cfg(any(
-    target_os = "linux",
-    target_os = "android",
-    target_vendor = "apple",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "openbsd"
-))]
+#[cfg(not(target_os = "illumos"))]
 mod sys;
-#[cfg(any(
-    target_os = "linux",
-    target_os = "android",
-    target_vendor = "apple",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "openbsd"
-))]
+#[cfg(not(target_os = "illumos"))]
 mod watch;
 
 pub use cover::cover;
@@ -107,32 +65,11 @@ pub use cover::cover;
     target_os = "openbsd"
 ))]
 pub use divert::{Builder as DivertBuilder, Divert, Exemption};
-#[cfg(any(
-    target_os = "linux",
-    target_os = "android",
-    target_vendor = "apple",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "openbsd"
-))]
+#[cfg(not(target_os = "illumos"))]
 pub use monitor::{Builder as MonitorBuilder, DefaultRoute, Monitor, Reporter};
-#[cfg(any(
-    target_os = "linux",
-    target_os = "android",
-    target_vendor = "apple",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "openbsd"
-))]
+#[cfg(not(target_os = "illumos"))]
 pub use owner::{Owner, Protocol, owner, set_owner_finder};
-#[cfg(any(
-    target_os = "linux",
-    target_os = "android",
-    target_vendor = "apple",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "openbsd"
-))]
+#[cfg(not(target_os = "illumos"))]
 pub use watch::{Change, Watched, Watcher};
 
 /// One of the two families of addresses.

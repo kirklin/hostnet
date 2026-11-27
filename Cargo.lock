@@ -573,6 +573,7 @@ dependencies = [
  "resolv-conf",
  "socket2",
  "system-configuration",
+ "windows-sys",
  "xtun",
  "zbus",
 ]

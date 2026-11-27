@@ -30,3 +30,8 @@ pub(crate) use bsd::{links, owner, resolvers, routes, socket};
 pub(crate) mod routed;
 #[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))]
 pub(crate) use routed as divert;
+
+#[cfg(windows)]
+pub(crate) mod windows;
+#[cfg(windows)]
+pub(crate) use windows::{links, owner, routes};

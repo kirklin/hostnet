@@ -25,10 +25,12 @@ ipnet = "2"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.180"
 
+[target.'cfg(not(target_os = "illumos"))'.dependencies]
+futures-core = { version = "0.3.34", optional = true }
+
 [target.'cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))'.dependencies]
 dhcproto = { version = "0.15", optional = true }
 etherparse = { version = "0.21", optional = true }
-futures-core = { version = "0.3.34", optional = true }
 socket2 = { version = "0.6.5", features = ["all"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "android", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))'.dependencies]
@@ -47,6 +49,19 @@ netlink-sys = { version = "0.9", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "5.19", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+] }
 
 [dev-dependencies]
 proptest = "1.12"
