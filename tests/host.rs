@@ -994,9 +994,14 @@ fn a_socket_that_is_set_apart_goes_by_a_route_that_names_no_interface() {
 fn what_would_leave_another_way_is_refused_when_strict() {
     let device = tun("hostnet-strict", "10.97.41.1/24", "fd97:41::1/64");
     let index = device.index();
-    let monitor = Monitor::builder().exclude(index).build().unwrap();
-    let resolver = monitor.default_route(Family::V4).and_then(|route| route.gateway).expect("a router, which answers questions on the test machine");
-    // The system's own tool, which is another program than this one, asks the router.
+    // A resolver of the machine's own, which is no router on every network.
+    let resolver = resolvers::list()
+        .unwrap()
+        .into_iter()
+        .flat_map(|resolvers| resolvers.servers)
+        .find(|server| server.is_ipv4() && !server.is_loopback())
+        .expect("a resolver of IPv4, which the test machine has");
+    // The system's own tool, which is another program than this one, asks the resolver.
     let answered = || {
         let asked = std::process::Command::new("nslookup").args(["-timeout=2", "-retry=1", "example.com.", &resolver.to_string()]).output().unwrap();
         let said = format!("{}{}", String::from_utf8_lossy(&asked.stdout), String::from_utf8_lossy(&asked.stderr));
