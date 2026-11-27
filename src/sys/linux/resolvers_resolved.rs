@@ -3,6 +3,7 @@
 
 use std::io;
 use std::net::IpAddr;
+use std::time::{Duration, Instant};
 
 use zbus::blocking::Connection;
 
@@ -11,6 +12,8 @@ use crate::resolvers::{Setting, Undo};
 const SERVICE: &str = "org.freedesktop.resolve1";
 const PATH: &str = "/org/freedesktop/resolve1";
 const MANAGER: &str = "org.freedesktop.resolve1.Manager";
+/// How long systemd-resolved is given to learn of an interface the kernel has.
+const LEARNING: Duration = Duration::from_secs(5);
 
 fn absent() -> io::Error {
     io::Error::new(io::ErrorKind::Unsupported, "systemd-resolved, which keeps resolvers for each interface, does not run on this host")
@@ -75,10 +78,26 @@ pub(super) fn set(link: u32, setting: &Setting) -> io::Result<Undo> {
     if every {
         domains.push((".", true));
     }
-    let set = bus
-        .call_method(Some(SERVICE), PATH, Some(MANAGER), "SetLinkDNS", &(link, servers))
-        .and_then(|_| bus.call_method(Some(SERVICE), PATH, Some(MANAGER), "SetLinkDomains", &(link, domains)))
-        .and_then(|_| bus.call_method(Some(SERVICE), PATH, Some(MANAGER), "SetLinkDefaultRoute", &(link, every)));
+    // systemd-resolved learns of a new interface from the kernel a moment after the kernel
+    // has it, and until then knows no such link.
+    let start = Instant::now();
+    loop {
+        match bus.call_method(Some(SERVICE), PATH, Some(MANAGER), "SetLinkDNS", &(link, &servers)).map_err(told) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound && start.elapsed() < LEARNING && crate::links::get(link as u32).is_ok() => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(error) => return Err(error),
+            Ok(_) => break,
+        }
+    }
+    let set = bus.call_method(Some(SERVICE), PATH, Some(MANAGER), "SetLinkDomains", &(link, domains)).and_then(|_| {
+        match bus.call_method(Some(SERVICE), PATH, Some(MANAGER), "SetLinkDefaultRoute", &(link, every)) {
+            // systemd-resolved before version 240 has no default route of its own for an
+            // interface: the domains alone choose where a name is asked, `.` every name.
+            Err(zbus::Error::MethodError(name, ..)) if name.as_str() == "org.freedesktop.DBus.Error.UnknownMethod" => Ok(()),
+            set => set.map(drop),
+        }
+    });
     if let Err(error) = set {
         let _ = revert(link);
         return Err(told(error));
