@@ -611,8 +611,17 @@ mod tests {
     fn the_rule_is_put_into_the_tables_of_the_host_and_taken_out() {
         let lock = lock().unwrap();
         let socket = Socket::new(Domain::IPV4, Type::RAW, Some(Protocol::from(libc::IPPROTO_RAW))).unwrap();
-        let before = Table::read::<Entry4>(&socket).unwrap().expect("a nat table of IPv4");
+        let before = Table::read::<Entry4>(&socket).unwrap();
         drop(lock);
+        // A kernel built without the tables of iptables, as those of the newer distributions
+        // that have nftables alone are, refuses the rules.
+        let Some(before) = before else {
+            let Err(refused) = Rules::install("hostnet-nowhere", 7890) else {
+                panic!("rules installed into tables that the kernel does not have");
+            };
+            assert_eq!(refused.kind(), io::ErrorKind::Unsupported, "{refused}");
+            return;
+        };
         let rules = Rules::install("hostnet-nowhere", 7890).unwrap();
         // A second time changes nothing.
         drop(Rules::install("hostnet-nowhere", 7890).unwrap());
