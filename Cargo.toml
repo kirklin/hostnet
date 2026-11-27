@@ -25,12 +25,14 @@ ipnet = "2"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.180"
 
+[target.'cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))'.dependencies]
+futures-core = { version = "0.3.34", optional = true }
+socket2 = { version = "0.6.5", features = ["all"] }
+
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
 dhcproto = { version = "0.15", optional = true }
 etherparse = { version = "0.21", optional = true }
-futures-core = { version = "0.3.34", optional = true }
 resolv-conf = "0.7.6"
-socket2 = { version = "0.6.5", features = ["all"] }
 netlink-packet-core = "0.9"
 netlink-packet-netfilter = "0.4"
 netlink-packet-route = "0.34"
