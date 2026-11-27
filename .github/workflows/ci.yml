@@ -206,11 +206,17 @@ jobs:
   # FreeBSD, NetBSD, OpenBSD and illumos in virtual machines. OpenBSD has no Rust but its own
   # package's, which is too old before 7.8. NetBSD has none before 10: what rustup installs
   # needs the C library of NetBSD 10, and pkgsrc builds no packages for NetBSD 9 any more.
+  #
+  # The virtual machine runs each step in its copy of the job's directory, whatever directory
+  # the step names: the repository is checked out there.
   bsd:
     name: ${{ matrix.system }} ${{ matrix.version }}
     if: inputs.jobs == '' || contains(format(' {0} ', inputs.jobs), ' bsd ')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: .
     strategy:
       fail-fast: false
       matrix:
@@ -228,8 +234,6 @@ jobs:
           - { system: omnios, version: r151060 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: hostnet
       - name: Start the virtual machine
         uses: cross-platform-actions/action@30cde56b87a128507bebea9531205087890ee360 # v1.8.0
         with:
@@ -243,7 +247,6 @@ jobs:
       # What the steps that follow need in their environment goes into `~/environment`.
       - name: Rust
         shell: cpa.sh {0} --sync-files runner-to-vm
-        working-directory: .
         run: |
           set -eu
           : > "$HOME/environment"
