@@ -65,8 +65,6 @@ windows-sys = { version = "0.61", features = [
 
 [dev-dependencies]
 proptest = "1.12"
-
-[target.'cfg(not(target_os = "illumos"))'.dev-dependencies]
 socket2 = { version = "0.6.5", features = ["all"] }
 xtun = { version = "0.1.1", default-features = false }
 

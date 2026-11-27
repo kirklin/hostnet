@@ -1,5 +1,5 @@
-// Runs the tests on FreeBSD, OpenBSD and NetBSD inside virtual machines: the unit tests, and
-// the tests that read and change the settings of the machine's own network. The
+// Runs the tests on FreeBSD, OpenBSD, NetBSD and illumos inside virtual machines: the unit
+// tests, and the tests that read and change the settings of the machine's own network. The
 // machines are those of xtun's scripts, which lie next to this repository: each is made once,
 // with root let in by a key and a Rust toolchain from the system's packages, and every run
 // starts from it and is thrown away.
@@ -8,7 +8,7 @@
 //   node scripts/vm.ts <system> <filter>   only the tests on the host's settings whose names
 //                                          contain <filter>
 //
-// <system> is freebsd, openbsd or netbsd.
+// <system> is freebsd, openbsd, netbsd or illumos.
 
 import { rmSync } from "node:fs";
 import { resolve } from "node:path";
@@ -25,6 +25,7 @@ const systems: Record<string, () => Promise<System>> = {
   freebsd: async () => (await import("../../xtun/scripts/vm/freebsd.ts")).system,
   openbsd: async () => (await import("../../xtun/scripts/vm/openbsd.ts")).system,
   netbsd: async () => (await import("../../xtun/scripts/vm/netbsd.ts")).system,
+  illumos: async () => (await import("../../xtun/scripts/vm/illumos.ts")).system,
 };
 
 async function main(): Promise<void> {

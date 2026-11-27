@@ -2,8 +2,6 @@
 //! so and are ignored by default: `cargo test -- --ignored --test-threads=1` as root, or one
 //! of the scripts in `scripts/`.
 
-#![cfg(not(target_os = "illumos"))]
-
 use std::io;
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::time::{Duration, Instant};
