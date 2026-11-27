@@ -1,0 +1,58 @@
+[package]
+name = "hostnet-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+arbitrary = { version = "1", features = ["derive"] }
+ipnet = "2"
+libfuzzer-sys = "0.4"
+hostnet = { path = "..", features = ["fuzzing"] }
+
+[workspace]
+
+[[bin]]
+name = "rtsock"
+path = "fuzz_targets/rtsock.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "routes"
+path = "fuzz_targets/routes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sockets"
+path = "fuzz_targets/sockets.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tables"
+path = "fuzz_targets/tables.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "state"
+path = "fuzz_targets/state.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cover"
+path = "fuzz_targets/cover.rs"
+test = false
+doc = false
+bench = false

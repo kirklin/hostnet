@@ -5,6 +5,9 @@ use std::net::IpAddr;
 
 mod cover;
 mod divert;
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub mod fuzzing;
 pub mod links;
 mod monitor;
 mod owner;

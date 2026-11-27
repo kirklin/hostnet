@@ -18,6 +18,8 @@ futures = ["dep:futures-core"]
 dhcp = ["dep:dhcproto", "dep:etherparse"]
 # Setting the resolvers of an interface on a Linux that runs systemd-resolved.
 resolved = ["dep:zbus"]
+# What the fuzz targets of `fuzz/` reach of the inside. No part of the library's interface.
+fuzzing = []
 
 [dependencies]
 dhcproto = { version = "0.15", optional = true }

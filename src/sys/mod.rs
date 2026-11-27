@@ -9,14 +9,14 @@ mod linux;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub(crate) use linux::{divert, links, owner, resolvers, routes, rules, socket};
 
-#[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd", target_os = "illumos", test))]
+#[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd", target_os = "illumos", test, feature = "fuzzing"))]
 // illumos lists nothing in the messages of its routing socket, and has no use for what reads
 // a listing.
 #[cfg_attr(not(any(target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd")), allow(dead_code))]
 pub(crate) mod rtsock;
 
 // What reads the tables and the files of illumos reads them wherever it is tested.
-#[cfg(any(target_os = "illumos", test))]
+#[cfg(any(target_os = "illumos", test, feature = "fuzzing"))]
 #[cfg_attr(not(target_os = "illumos"), allow(dead_code))]
 pub(crate) mod illumos;
 #[cfg(target_os = "illumos")]

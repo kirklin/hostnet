@@ -9,7 +9,7 @@ pub(crate) mod bypass;
 mod ioctl;
 pub(crate) mod links;
 pub(crate) mod owner;
-#[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "openbsd", test))]
+#[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "openbsd", test, feature = "fuzzing"))]
 pub(crate) mod pf;
 #[cfg(not(target_vendor = "apple"))]
 pub(crate) mod resolvers;
