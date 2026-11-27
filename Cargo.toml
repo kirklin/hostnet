@@ -43,6 +43,16 @@ zbus = { version = "5.19", optional = true }
 [dev-dependencies]
 proptest = "1.12"
 
+[target.'cfg(any(target_os = "linux", target_os = "android"))'.dev-dependencies]
+socket2 = { version = "0.6.5", features = ["all"] }
+xtun = { version = "0.1.1", default-features = false }
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2.180"
+
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 missing_docs = "warn"
+# `--cfg hostnet_pf` builds the test that loads rules into the packet filter of macOS, which a
+# run of the other tests on a developer's own machine leaves alone.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(hostnet_pf)"] }
