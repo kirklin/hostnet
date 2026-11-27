@@ -6,35 +6,24 @@ use std::net::IpAddr;
 mod cover;
 #[cfg(not(target_os = "illumos"))]
 mod divert;
-#[cfg(not(target_os = "illumos"))]
 pub mod links;
-#[cfg(not(target_os = "illumos"))]
 mod monitor;
-#[cfg(not(target_os = "illumos"))]
 mod owner;
-#[cfg(not(target_os = "illumos"))]
 pub mod resolvers;
-#[cfg(not(target_os = "illumos"))]
 pub mod routes;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod rules;
-#[cfg(not(target_os = "illumos"))]
 pub mod socket;
 #[cfg(not(target_os = "illumos"))]
 mod state;
-#[cfg(not(target_os = "illumos"))]
 mod sys;
-#[cfg(not(target_os = "illumos"))]
 mod watch;
 
 pub use cover::cover;
 #[cfg(not(target_os = "illumos"))]
 pub use divert::{Builder as DivertBuilder, Divert, Exemption};
-#[cfg(not(target_os = "illumos"))]
 pub use monitor::{Builder as MonitorBuilder, DefaultRoute, Monitor, Reporter};
-#[cfg(not(target_os = "illumos"))]
 pub use owner::{Owner, Protocol, owner, set_owner_finder};
-#[cfg(not(target_os = "illumos"))]
 pub use watch::{Change, Watched, Watcher};
 
 /// One of the two families of addresses.

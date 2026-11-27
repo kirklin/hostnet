@@ -1,14 +1,7 @@
 //! What each system brings: how its settings are read and changed, and how it tells that
 //! they changed.
 
-#[cfg(any(
-    target_os = "linux",
-    target_os = "android",
-    target_vendor = "apple",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "openbsd"
-))]
+#[cfg(unix)]
 pub(crate) mod unix;
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -16,10 +9,18 @@ mod linux;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub(crate) use linux::{divert, links, owner, resolvers, routes, rules, socket};
 
-#[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd", all(test, any(target_os = "linux", target_os = "android"))))]
-// What reads the messages of the other systems is tested wherever the tests run.
+#[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd", target_os = "illumos", test))]
+// illumos lists nothing in the messages of its routing socket, and has no use for what reads
+// a listing.
 #[cfg_attr(not(any(target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd")), allow(dead_code))]
 pub(crate) mod rtsock;
+
+// What reads the tables and the files of illumos reads them wherever it is tested.
+#[cfg(any(target_os = "illumos", test))]
+#[cfg_attr(not(target_os = "illumos"), allow(dead_code))]
+pub(crate) mod illumos;
+#[cfg(target_os = "illumos")]
+pub(crate) use illumos::{links, owner, resolvers, routes, socket};
 
 #[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))]
 pub(crate) mod bsd;
