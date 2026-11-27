@@ -40,7 +40,14 @@ mod monitor;
     target_os = "openbsd"
 ))]
 mod owner;
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "android",
+    target_vendor = "apple",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd"
+))]
 pub mod resolvers;
 #[cfg(any(
     target_os = "linux",

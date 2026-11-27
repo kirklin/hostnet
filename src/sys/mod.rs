@@ -24,7 +24,7 @@ pub(crate) mod rtsock;
 #[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))]
 pub(crate) mod bsd;
 #[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))]
-pub(crate) use bsd::{links, owner, routes, socket};
+pub(crate) use bsd::{links, owner, resolvers, routes, socket};
 
 #[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))]
 pub(crate) mod routed;

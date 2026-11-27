@@ -11,8 +11,30 @@ pub(crate) mod links;
 pub(crate) mod owner;
 #[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "openbsd", test))]
 pub(crate) mod pf;
+#[cfg(not(target_vendor = "apple"))]
+pub(crate) mod resolvers;
+#[cfg(target_os = "macos")]
+#[path = "resolvers_darwin.rs"]
+pub(crate) mod resolvers;
 pub(crate) mod routes;
 pub(crate) mod socket;
+
+/// An application of iOS is told its resolvers by the system's frameworks alone.
+#[cfg(all(target_vendor = "apple", not(target_os = "macos")))]
+pub(crate) mod resolvers {
+    use crate::resolvers::Resolvers;
+    use crate::watch::Watcher;
+
+    const FRAMEWORKS: &str = "this system tells an application its resolvers through its frameworks alone";
+
+    pub(crate) fn list() -> std::io::Result<Vec<Resolvers>> {
+        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, FRAMEWORKS))
+    }
+
+    pub(crate) fn watch() -> std::io::Result<Watcher<Resolvers>> {
+        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, FRAMEWORKS))
+    }
+}
 
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
