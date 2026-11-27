@@ -2,6 +2,10 @@
 //! their interfaces and routes through `sysctl` and change and report them through the
 //! routing socket, in the same messages.
 
+// The Apple systems bind a socket to an interface, and only test what leads around one.
+#[cfg_attr(target_vendor = "apple", allow(dead_code, unused_imports))]
+#[cfg(any(target_os = "freebsd", target_os = "netbsd", target_os = "openbsd", test))]
+pub(crate) mod bypass;
 mod ioctl;
 pub(crate) mod links;
 pub(crate) mod owner;

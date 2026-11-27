@@ -25,3 +25,8 @@ pub(crate) mod rtsock;
 pub(crate) mod bsd;
 #[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))]
 pub(crate) use bsd::{links, owner, routes, socket};
+
+#[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))]
+pub(crate) mod routed;
+#[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))]
+pub(crate) use routed as divert;

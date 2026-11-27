@@ -4,7 +4,14 @@
 use std::net::IpAddr;
 
 mod cover;
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "android",
+    target_vendor = "apple",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd"
+))]
 mod divert;
 #[cfg(any(
     target_os = "linux",
@@ -55,7 +62,14 @@ pub mod rules;
     target_os = "openbsd"
 ))]
 pub mod socket;
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "android",
+    target_vendor = "apple",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd"
+))]
 mod state;
 #[cfg(any(
     target_os = "linux",
@@ -77,7 +91,14 @@ mod sys;
 mod watch;
 
 pub use cover::cover;
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "android",
+    target_vendor = "apple",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd"
+))]
 pub use divert::{Builder as DivertBuilder, Divert, Exemption};
 #[cfg(any(
     target_os = "linux",
