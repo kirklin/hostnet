@@ -20,7 +20,7 @@ use windows_sys::Win32::System::Registry::{
 use windows_sys::Win32::System::Threading::{CreateEventW, INFINITE, RegisterWaitForSingleObject, UnregisterWaitEx, WT_EXECUTEINWAITTHREAD};
 use windows_sys::core::GUID;
 
-use super::ip::{check, luid, text, wide};
+use super::ip::{check, luid, wide};
 use super::worker::{self, Registration, Source};
 use crate::resolvers::{Resolvers, Setting, Undo};
 use crate::watch::{Shared, Watcher};
@@ -81,7 +81,7 @@ pub(crate) fn list() -> Result<Vec<Resolvers>> {
             // An interface has an index for each IP version it runs, and they are the same.
             let index = if row.Anonymous1.Anonymous.IfIndex != 0 { row.Anonymous1.Anonymous.IfIndex } else { row.Ipv6IfIndex };
             if !servers.is_empty() && index != 0 {
-                let suffix = if row.DnsSuffix.is_null() { String::new() } else { text(std::slice::from_raw_parts(row.DnsSuffix, 256)) };
+                let suffix = pointed(row.DnsSuffix);
                 all.push(Resolvers { link: Some(index), servers, search: Some(suffix).filter(|suffix| !suffix.is_empty()).into_iter().collect() });
             }
             adapter = row.Next;
