@@ -1413,8 +1413,11 @@ mod policy {
             assert_eq!(listed.len(), 1, "{listed:?}");
             assert_eq!((listed[0].origin, listed[0].metric, listed[0].mtu, listed[0].link), (Origin::Other(97), 7, Some(1340), Some(index)));
 
-            let marked = Rule::new(family, 29_710, Action::Table(TABLE)).mark(0x97, 0xff);
-            let user = Rule::new(family, 29_711, Action::Table(TABLE)).users(29_797..=29_797);
+            // Android looks every packet of the host up by rules of its own, which those of the
+            // test come before.
+            let first = if cfg!(target_os = "android") { 9_710 } else { 29_710 };
+            let marked = Rule::new(family, first, Action::Table(TABLE)).mark(0x97, 0xff);
+            let user = Rule::new(family, first + 1, Action::Table(TABLE)).users(29_797..=29_797);
             rules::add(&marked).unwrap();
             rules::add(&user).unwrap();
             // Without the mark and as another user, the table is not looked at.
@@ -2505,6 +2508,15 @@ mod application {
         }
     }
 
+    /// The API level of the Android the tests run on.
+    fn api_level() -> u32 {
+        let mut value = [0 as libc::c_char; libc::PROP_VALUE_MAX as usize];
+        // SAFETY: the name ends with a NUL, and the value has the room the call may fill.
+        assert!(unsafe { libc::__system_property_get(c"ro.build.version.sdk".as_ptr(), value.as_mut_ptr()) } > 0);
+        // SAFETY: the call ends the value with a NUL.
+        unsafe { std::ffi::CStr::from_ptr(value.as_ptr()) }.to_str().unwrap().parse().unwrap()
+    }
+
     /// Fails unless the test runs in the place of an application.
     fn in_place() {
         let rules = std::fs::read("/proc/self/attr/current").unwrap();
@@ -2520,9 +2532,9 @@ mod application {
         }
     }
 
-    /// An application may ask for the addresses of the host and not for its interfaces:
-    /// the interfaces that have an address are listed, by what an application may ask of
-    /// each.
+    /// An application of Android 11 and later may ask for the addresses of the host and not
+    /// for its interfaces: the interfaces that have an address are listed, by what an
+    /// application may ask of each.
     #[test]
     #[ignore = "runs in the place of an application"]
     fn application_lists_the_interfaces_that_have_addresses() {
@@ -2543,12 +2555,18 @@ mod application {
         assert!(all.contains(&uplink), "{uplink:?} is none of {all:#?}");
         assert!(uplink.up && uplink.running && !uplink.name.is_empty() && uplink.mtu >= 1280, "{uplink:?}");
         assert!(uplink.kind != Kind::Loopback && uplink.addresses.iter().any(|address| address.net.addr().is_ipv4()), "{uplink:?}");
-        // The hardware address of an interface is told to no application.
-        assert!(all.iter().all(|link| link.hardware_address.is_empty() && !link.addresses.is_empty()), "{all:#?}");
+        // The hardware address of an interface is told to no application. Android before 11
+        // tells an application every interface, as it tells root.
+        if api_level() >= 30 {
+            assert!(all.iter().all(|link| link.hardware_address.is_empty() && !link.addresses.is_empty()), "{all:#?}");
+        } else {
+            assert!(!uplink.hardware_address.is_empty(), "{uplink:?}");
+        }
         assert_eq!(links::get(987_654).unwrap_err().kind(), io::ErrorKind::NotFound);
     }
 
-    /// The routes and the rules may be read, nothing may be watched, and nothing changed.
+    /// The routes and the rules may be read, nothing may be watched from Android 11 on, and
+    /// nothing changed.
     #[test]
     #[ignore = "runs in the place of an application"]
     fn application_reads_what_it_may_not_watch() {
@@ -2556,10 +2574,18 @@ mod application {
         let listed = routes::list().unwrap();
         assert!(listed.iter().any(|route| route.is_default()), "{listed:#?}");
         assert!(!hostnet::rules::list().unwrap().is_empty());
-        refused(links::watch(), "watching the interfaces");
-        refused(routes::watch(), "watching the routes");
-        refused(hostnet::rules::watch(), "watching the rules");
-        refused(Monitor::builder().build(), "following the default route");
+        // Android before 11 lets an application hear what the kernel tells of the network.
+        if api_level() >= 30 {
+            refused(links::watch(), "watching the interfaces");
+            refused(routes::watch(), "watching the routes");
+            refused(hostnet::rules::watch(), "watching the rules");
+            refused(Monitor::builder().build(), "following the default route");
+        } else {
+            links::watch().unwrap();
+            routes::watch().unwrap();
+            hostnet::rules::watch().unwrap();
+            Monitor::builder().build().unwrap();
+        }
         let loopback = links::named("lo").unwrap().index;
         refused(links::set_mtu(loopback, 1400), "changing an interface");
         refused(routes::add(&Route::new(net("192.0.2.0/25")).link(loopback)), "adding a route");
@@ -2604,9 +2630,13 @@ mod application {
         let uplink = monitor.link(told.link).expect("the interface of the default route");
         assert!(monitor.links().contains(&uplink));
         // A socket is bound once: the kernel lets only root bind a socket that is bound
-        // anew, or free it.
+        // anew, or free it. Linux before 5.7 lets only root bind a socket at all.
         for socket in [UdpSocket::bind("0.0.0.0:0").unwrap(), unbound("203.0.113.77:9".parse().unwrap())] {
             assert_eq!(socket::bound_link(&socket).unwrap(), 0);
+            if kernel() < (5, 7) {
+                refused(socket::bind_link(&socket, uplink.index), "binding a socket");
+                continue;
+            }
             socket::bind_link(&socket, uplink.index).unwrap();
             assert_eq!(socket::bound_link(&socket).unwrap(), uplink.index);
             refused(socket::bind_link(&socket, 0), "freeing a socket that is bound");

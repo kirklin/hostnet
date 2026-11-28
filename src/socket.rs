@@ -31,7 +31,8 @@ impl<T: std::os::windows::io::AsSocket> Handle for T {}
 /// when the default route moves to another interface.
 ///
 /// On Linux and Android a process without the privilege to open raw sockets binds a socket
-/// that is free, once: binding it again, or freeing it, is refused.
+/// that is free, once: binding it again, or freeing it, is refused. Linux before 5.7 refuses
+/// such a process every binding.
 pub fn bind_link(socket: &impl Handle, index: u32) -> io::Result<()> {
     sys::bind_link(socket, index)
 }
