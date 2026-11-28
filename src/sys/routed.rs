@@ -134,7 +134,10 @@ impl Installed {
         // are added.
         #[cfg(windows)]
         let firewall = match builder.strict {
-            true => Some(super::windows::firewall::Firewall::install(super::windows::luid(link.index)?, &builder.include, &builder.exclude)?),
+            true => {
+                let carried: Vec<Family> = [Family::V4, Family::V6].into_iter().filter(|family| routes.iter().any(|route| Family::of(&route.destination.addr()) == *family)).collect();
+                Some(super::windows::firewall::Firewall::install(super::windows::luid(link.index)?, &builder.include, &builder.exclude, &carried)?)
+            }
             false => None,
         };
         let installed = Installed {

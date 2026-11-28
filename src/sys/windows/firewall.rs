@@ -13,7 +13,7 @@
 //! | 13 | permits | connections that leave through the interface |
 //! | 12 | refuses | questions to a resolver, on port 53, by another interface |
 //! | 11 | permits | the excluded destinations, and what an interface needs to keep its addresses and its neighbors: DHCP, router solicitations, neighbor discovery |
-//! | 0 | refuses | the included destinations |
+//! | 0 | refuses | the included destinations, and every destination of a family the interface carries nothing of |
 
 use std::ffi::c_void;
 use std::io::{Error, Result};
@@ -34,6 +34,7 @@ use windows_sys::Win32::System::Rpc::{RPC_C_AUTHN_WINNT, UuidCreate};
 use windows_sys::core::GUID;
 
 use super::ip::wide;
+use crate::Family;
 
 /// The session that holds the filters.
 pub(crate) struct Firewall {
@@ -145,8 +146,9 @@ const ICMPV6: u8 = 58;
 
 impl Firewall {
     /// Refuses what goes to `include` and to none of `exclude` by another interface than
-    /// the one with this LUID, and every question to a resolver by another interface.
-    pub fn install(luid: u64, include: &[IpNet], exclude: &[IpNet]) -> Result<Firewall> {
+    /// the one with this LUID, everything of a family that is not among `carried`, and every
+    /// question to a resolver by another interface.
+    pub fn install(luid: u64, include: &[IpNet], exclude: &[IpNet], carried: &[Family]) -> Result<Firewall> {
         // SAFETY: plain old data.
         let mut session: FWPM_SESSION0 = unsafe { zeroed() };
         session.flags = FWPM_SESSION_FLAG_DYNAMIC;
@@ -157,7 +159,7 @@ impl Firewall {
         let firewall = Firewall { engine };
         // SAFETY: the engine is open.
         check(unsafe { FwpmTransactionBegin0(engine, 0) })?;
-        match firewall.fill(luid, include, exclude) {
+        match firewall.fill(luid, include, exclude, carried) {
             // SAFETY: the transaction was begun on this engine.
             Ok(()) => check(unsafe { FwpmTransactionCommit0(engine) })?,
             Err(error) => {
@@ -169,7 +171,7 @@ impl Firewall {
         Ok(firewall)
     }
 
-    fn fill(&self, luid: u64, include: &[IpNet], exclude: &[IpNet]) -> Result<()> {
+    fn fill(&self, luid: u64, include: &[IpNet], exclude: &[IpNet], carried: &[Family]) -> Result<()> {
         let mut name = wide("hostnet");
         let mut provider_key = new_guid()?;
         // SAFETY: plain old data.
@@ -206,7 +208,8 @@ impl Firewall {
             filter.weight.r#type = FWP_UINT8;
             filter.weight.Anonymous.uint8 = weight;
             filter.numFilterConditions = raw.len() as u32;
-            filter.filterCondition = raw.as_mut_ptr();
+            // A filter without conditions points to none.
+            filter.filterCondition = if raw.is_empty() { std::ptr::null_mut() } else { raw.as_mut_ptr() };
             filter.action.r#type = if permit { FWP_ACTION_PERMIT } else { FWP_ACTION_BLOCK };
             filter.flags = if hard { FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT } else { 0 };
             // SAFETY: the filter is complete, and what it points to lives through the call.
@@ -214,7 +217,7 @@ impl Firewall {
         };
 
         let filled = (|| -> Result<()> {
-            for (layer, v4) in [(FWPM_LAYER_ALE_AUTH_CONNECT_V4, true), (FWPM_LAYER_ALE_AUTH_CONNECT_V6, false)] {
+            for (layer, v4, family) in [(FWPM_LAYER_ALE_AUTH_CONNECT_V4, true, Family::V4), (FWPM_LAYER_ALE_AUTH_CONNECT_V6, false, Family::V6)] {
                 let of_layer = |net: &&IpNet| net.addr().is_ipv4() == v4;
                 add(layer, 15, true, true, vec![equals(FWPM_CONDITION_ALE_APP_ID, Value::Blob(application))])?;
                 add(layer, 14, true, false, vec![Condition { field: FWPM_CONDITION_FLAGS, flags: true, value: Value::U32(FWP_CONDITION_FLAG_IS_LOOPBACK) }])?;
@@ -245,10 +248,11 @@ impl Firewall {
                     add(layer, 11, true, false, discovery)?;
                 }
                 let included: Vec<&IpNet> = include.iter().filter(of_layer).collect();
-                // Every destination needs no condition.
-                if included.iter().any(|net| net.prefix_len() == 0) {
+                // Every destination needs no condition: those of a family that goes into the
+                // interface nowhere, and those of one whose every destination was included.
+                if !carried.contains(&family) || included.iter().any(|net| net.prefix_len() == 0) {
                     add(layer, 0, false, false, Vec::new())?;
-                } else if !included.is_empty() {
+                } else {
                     add(layer, 0, false, false, included.into_iter().map(to).collect())?;
                 }
             }
