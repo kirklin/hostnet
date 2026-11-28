@@ -2391,6 +2391,14 @@ mod redirected {
             // The end that made the connection was redirected by nobody.
             let untold = socket::original_destination(&client).unwrap_err();
             assert_eq!(untold.kind(), io::ErrorKind::NotFound, "{untold}");
+
+            // The connection ends while the line still carries it. OpenBSD 7.9 and 8.0 end
+            // the other connections of the host a moment after an interface goes that a
+            // redirected connection is still open on.
+            client.shutdown(std::net::Shutdown::Write).unwrap();
+            assert_eq!(server.read(&mut read).unwrap(), 0);
+            drop(server);
+            assert_eq!(client.read(&mut read).unwrap(), 0);
         }
 
         done.store(true, Ordering::SeqCst);
