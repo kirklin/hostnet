@@ -340,6 +340,6 @@ pub(crate) fn watch() -> Result<Watcher<Resolvers>> {
         watch.waits.push(wait);
         key.arm()?;
     }
-    shared.reset(list()?);
+    worker::paused(|| list().map(|resolvers| shared.reset(resolvers)))?;
     Ok(Watcher::new(shared, watch))
 }

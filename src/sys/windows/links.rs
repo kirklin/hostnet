@@ -312,7 +312,7 @@ unsafe extern "system" fn address_changed(context: *const c_void, _row: *const M
 
 pub(crate) fn watch() -> Result<Watcher<Link>> {
     // The first reading comes after the notifications begin: an empty set stands in until
-    // then, and whatever changes in between is read with it.
+    // then, and whatever changes after the notifications began is read with it or after it.
     let shared = Shared::new(Vec::new());
     let mut notifications = Notifications::new(worker::register(LinkSource { shared: shared.clone() })?);
     let mut handle: HANDLE = std::ptr::null_mut();
@@ -322,6 +322,6 @@ pub(crate) fn watch() -> Result<Watcher<Link>> {
     // SAFETY: as above.
     check(unsafe { NotifyUnicastIpAddressChange(AF_UNSPEC, Some(address_changed), notifications.context(), false, &mut handle) })?;
     notifications.keep(handle);
-    shared.reset(list()?);
+    worker::paused(|| list().map(|links| shared.reset(links)))?;
     Ok(Watcher::new(shared, notifications))
 }

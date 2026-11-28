@@ -172,6 +172,6 @@ pub(crate) fn watch() -> Result<Watcher<Route>> {
     // SAFETY: the callback takes what the system gives it, and the context is a number.
     check(unsafe { NotifyRouteChange2(AF_UNSPEC, Some(route_changed), notifications.context(), false, &mut handle) })?;
     notifications.keep(handle);
-    shared.reset(list()?);
+    worker::paused(|| list().map(|routes| shared.reset(routes)))?;
     Ok(Watcher::new(shared, notifications))
 }

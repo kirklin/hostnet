@@ -78,6 +78,15 @@ pub(crate) fn register(source: impl Source) -> io::Result<Registration> {
     Ok(Registration(id))
 }
 
+/// Runs `read` while the thread calls no source. A set that is first read after its source
+/// began to be told of changes is read so: a change told during the reading is read by the
+/// source after it, and no reading of the source comes between the first reading and the set
+/// it makes, where the older reading would take the place of the newer.
+pub(crate) fn paused<R>(read: impl FnOnce() -> R) -> R {
+    let _worker = worker();
+    read()
+}
+
 /// The source with this number has something to read.
 pub(crate) fn notify(id: u64) {
     let mut pending = pending();
