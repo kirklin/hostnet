@@ -147,6 +147,7 @@ pub(crate) fn get(index: u32) -> io::Result<Link> {
             let missing = || io::Error::new(io::ErrorKind::NotFound, format!("no interface with the index {index} has an address"));
             return by_addresses(&mut netlink, Some(index))?.pop().ok_or_else(missing);
         }
+        Err(error) if error.raw_os_error() == Some(libc::ENODEV) => return Err(io::Error::new(io::ErrorKind::NotFound, format!("no interface has the index {index}"))),
         told => told?,
     };
     let mut found = told
