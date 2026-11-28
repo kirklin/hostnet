@@ -64,7 +64,7 @@ impl Item for Resolvers {
 /// once, without the dots around it, and the root, which the empty name and `.` stand for, as
 /// `.` behind the others. `every` says that the set is asked every name, whether or not the
 /// root is among its domains. None for a set that is asked no name at all.
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", all(target_os = "linux", feature = "resolved")))]
 pub(crate) fn asked<'a>(named: impl IntoIterator<Item = &'a str>, mut every: bool) -> Option<Vec<String>> {
     let mut domains: Vec<String> = Vec::new();
     for domain in named {
@@ -88,7 +88,9 @@ pub(crate) fn asked<'a>(named: impl IntoIterator<Item = &'a str>, mut every: boo
 /// or of one interface, the one without domains of its own first.
 ///
 /// A host that asks a resolver of its own, as one on which systemd-resolved runs does, is
-/// listed with the resolvers that one asks in turn.
+/// listed with the resolvers that one asks in turn: with the feature `resolved`, those it
+/// keeps for each interface and the domains of each; without it, all of them as one set of
+/// the host.
 ///
 /// On Android and iOS, what the program reported with `report` is listed, once it has
 /// reported.
@@ -317,7 +319,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", all(target_os = "linux", feature = "resolved")))]
     fn the_root_stands_behind_the_domains_of_resolvers_that_are_asked_every_name() {
         let listed = |named: &[&str], every: bool| asked(named.iter().copied(), every).map(|domains| domains.join(" "));
         assert_eq!(listed(&["corp.example.", ".lab.example", "CORP.example"], false).as_deref(), Some("corp.example lab.example"));

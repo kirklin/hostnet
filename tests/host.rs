@@ -1968,6 +1968,78 @@ fn the_resolvers_of_an_interface_are_set_and_put_back() {
     assert_eq!(gone.kind(), io::ErrorKind::NotFound, "{gone}");
 }
 
+/// A host whose file names systemd-resolved is listed with what that keeps for each
+/// interface, and with the domains whose names each is asked. The names under nobody's
+/// domains are asked of an interface that takes them, and of an interface that keeps the
+/// root before the others.
+#[test]
+#[ignore = "creates an interface and changes the resolvers of the host"]
+#[cfg(all(target_os = "linux", feature = "resolved"))]
+fn the_resolvers_systemd_resolved_keeps_are_listed_with_their_domains() {
+    use hostnet::resolvers::{Resolvers, Setting};
+
+    const FILE: &str = "/etc/resolv.conf";
+    if !std::process::Command::new("resolvectl").arg("status").output().is_ok_and(|asked| asked.status.success()) {
+        return;
+    }
+    let device = tun("hostnet-names", "10.97.47.1/24", "fd97:47::1/64");
+    let (index, name) = (device.index(), device.name().unwrap());
+    let servers = [ip("192.0.2.53"), ip("2001:db8::53")];
+    let tell = |what: &str, value: &str| assert!(std::process::Command::new("resolvectl").args([what, &name, value]).status().unwrap().success(), "resolvectl {what} {name} {value}");
+    let of_interface = || resolvers::list().unwrap().into_iter().find(|resolvers| resolvers.link == Some(index));
+    let before = std::fs::read(FILE).ok();
+    std::fs::write(FILE, "nameserver 127.0.0.53\n").unwrap();
+
+    // The names under a domain to search are asked of the interface as those under its other
+    // domains are.
+    let kept = resolvers::set(Some(index), &Setting::new(&servers).search(&["one.example"]).domains(&["hostnet-test.invalid"])).unwrap();
+    assert_eq!(of_interface(), Some(Resolvers::new(Some(index), &servers).search(&["one.example"]).domains(&["one.example", "hostnet-test.invalid"])));
+
+    // systemd-resolved tells nobody that the domains of an interface changed.
+    let mut watcher = resolvers::watch().unwrap();
+    let mut told = |what: &str, wanted: Resolvers| {
+        await_change(&mut watcher, what, |change| match change {
+            Change::Added(new) | Change::Changed { new, .. } if new == wanted => Some(()),
+            _ => None,
+        });
+        assert_eq!(of_interface(), Some(wanted));
+    };
+    tell("domain", "~changed-test.invalid");
+    told("the domain that changed", Resolvers::new(Some(index), &servers).domains(&["changed-test.invalid"]));
+
+    // An interface that takes the names under nobody's domains has the root behind its own.
+    tell("domain", "one.example");
+    tell("default-route", "yes");
+    told("the interface that takes the other names", Resolvers::new(Some(index), &servers).search(&["one.example"]).domains(&["one.example", "."]));
+
+    // An interface that is asked no name has no resolvers to list.
+    tell("domain", "");
+    tell("default-route", "no");
+    await_change(&mut watcher, "the interface that is asked no name", |change| match change {
+        Change::Removed(old) if old.link == Some(index) && old.domains.is_empty() => Some(()),
+        _ => None,
+    });
+    assert_eq!(of_interface(), None);
+
+    // Resolvers for every name keep the root, and nobody else is asked the names under no
+    // domain while they are there.
+    kept.remove().unwrap();
+    let every = resolvers::set(Some(index), &Setting::new(&servers[..1])).unwrap();
+    await_change(&mut watcher, "the resolvers for every name", |change| match change {
+        Change::Added(new) if new == Resolvers::new(Some(index), &servers[..1]) => Some(()),
+        _ => None,
+    });
+    let listed = resolvers::list().unwrap();
+    assert!(listed.iter().all(|resolvers| resolvers.link == Some(index) || resolvers.domains.last().is_some_and(|last| last != ".")), "{listed:?}");
+    every.remove().unwrap();
+    assert_eq!(of_interface(), None);
+
+    match before {
+        Some(before) => std::fs::write(FILE, before).unwrap(),
+        None => std::fs::remove_file(FILE).unwrap(),
+    }
+}
+
 /// What a DHCP server is asked through has to be an interface a server knows by its address.
 #[test]
 #[ignore = "creates an interface"]

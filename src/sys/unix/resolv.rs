@@ -138,6 +138,12 @@ pub(crate) fn set(link: Option<u32>, setting: &Setting) -> io::Result<Undo> {
     Ok(Box::new(restore))
 }
 
+/// Whether the system's file names systemd-resolved, which the host then asks.
+#[cfg(all(target_os = "linux", feature = "resolved"))]
+pub(crate) fn names_stub() -> io::Result<bool> {
+    Ok(read(Path::new(FILE))?.is_some_and(|named| named.servers == [STUB]))
+}
+
 /// The resolvers of the host: what the system's file names, or what the resolver it names
 /// asks in turn.
 pub(crate) fn list() -> io::Result<Vec<Resolvers>> {

@@ -15,7 +15,7 @@ categories = ["network-programming", "os"]
 futures = ["dep:futures-core"]
 # Asking a DHCP server which resolvers it hands out.
 dhcp = ["dep:dhcproto", "dep:etherparse"]
-# Setting the resolvers of an interface on a Linux that runs systemd-resolved.
+# Reading and setting the resolvers of each interface on a Linux that runs systemd-resolved.
 resolved = ["dep:zbus"]
 # What the fuzz targets of `fuzz/` reach of the inside. No part of the library's interface.
 fuzzing = []

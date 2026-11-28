@@ -10,11 +10,21 @@ use crate::sys::unix::poller::{self, Source};
 use crate::sys::unix::resolv::{self, FILE, UPSTREAM};
 use crate::watch::{Shared, Watcher};
 
-pub(crate) use resolv::list;
-
 #[cfg(all(target_os = "linux", feature = "resolved"))]
 #[path = "resolvers_resolved.rs"]
 mod resolved;
+
+/// The resolvers of the host: on a host that asks systemd-resolved, those it keeps for each
+/// interface, which the feature `resolved` has it asked for; what the files name otherwise.
+pub(crate) fn list() -> io::Result<Vec<Resolvers>> {
+    #[cfg(all(target_os = "linux", feature = "resolved"))]
+    if resolv::names_stub()?
+        && let Some(kept) = resolved::list()?
+    {
+        return Ok(kept);
+    }
+    resolv::list()
+}
 
 /// The resolvers of an interface are those systemd-resolved keeps for it; the resolvers of
 /// the host are in the file.

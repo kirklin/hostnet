@@ -107,7 +107,7 @@ fn example(local: std::net::SocketAddr, remote: std::net::SocketAddr) -> std::io
 
 What a system does not have is not there: `rules` exists on Linux and Android alone, and a function that a system has no way to carry out says `Unsupported`.
 
-The `futures` feature makes a `Watcher` a `Stream`; `dhcp` adds `resolvers::dhcp`; `resolved` sets the resolvers of an interface through systemd-resolved.
+The `futures` feature makes a `Watcher` a `Stream`; `dhcp` adds `resolvers::dhcp`; `resolved` reads and sets the resolvers of each interface through systemd-resolved.
 
 ## Architecture
 
