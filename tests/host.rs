@@ -206,6 +206,15 @@ fn routes_are_added_replaced_and_removed() {
         ("2001:db8:97::/48", "fd97:6::2", "fd97:6::3", "2001:db8:97::7", "fd97:6::1"),
     ] {
         let route = Route::new(net(destination)).link(index);
+        // A route that is not there is added in place of none. Asked for it, a system may
+        // answer with the route its destinations take now, which stays as it is.
+        routes::replace(&route).unwrap();
+        let found = routes_to(destination);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!((found[0].link, found[0].gateway), (Some(index), None), "{found:?}");
+        routes::remove(&route).unwrap();
+        assert_eq!(routes_to(destination), []);
+
         routes::add(&route).unwrap();
         let found = routes_to(destination);
         assert_eq!(found.len(), 1, "{found:?}");
@@ -215,6 +224,20 @@ fn routes_are_added_replaced_and_removed() {
 
         let by = routes::lookup(ip(inside)).unwrap();
         assert_eq!((by.destination, by.link, by.gateway, by.source), (net(destination), Some(index), None, Some(ip(own))), "{by:?}");
+
+        // A route through a router to one destination among those of the route: the route to
+        // all of them is the one the system answers with when asked for this one, and is
+        // neither changed nor removed.
+        let single = Route::new(IpNet::from(ip(inside))).link(index).gateway(ip(gateway));
+        routes::replace(&single).unwrap();
+        let found = routes_to(&single.destination.to_string());
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!((found[0].link, found[0].gateway), (Some(index), Some(ip(gateway))), "{found:?}");
+        let found = routes_to(destination);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!((found[0].link, found[0].gateway), (Some(index), None), "{found:?}");
+        routes::remove(&single).unwrap();
+        assert_eq!(routes_to(&single.destination.to_string()), []);
 
         let through = Route::new(net(destination)).link(index).gateway(ip(gateway));
         routes::replace(&through).unwrap();

@@ -92,10 +92,25 @@ fn send(kind: u8, route: &Route, best: bool) -> io::Result<Option<Route>> {
                 if answer.errno != 0 {
                     return Err(io::Error::from_raw_os_error(answer.errno));
                 }
-                return Ok(answer.route(&LAYOUT, route.table));
+                // On macOS an answer with a route for packets bound to an interface says so,
+                // and any other route it gives is of the main table, whichever was asked.
+                let table = if LAYOUT.flags.scoped != 0 { MAIN } else { route.table };
+                return Ok(answer.route(&LAYOUT, table));
             }
         }
     }
+}
+
+/// The route the system has to exactly the destinations of `route` in its table, if it has
+/// one. A system asked for destinations it has no route to answers with a route to more of
+/// them, as macOS answers with the default route: that one is no route to these.
+fn there(route: &Route) -> io::Result<Option<Route>> {
+    let place = Route::new(route.destination).table(route.table);
+    let there = match send(RTM_GET, &place, false) {
+        Err(error) if error.raw_os_error() == Some(libc::ESRCH) => return Ok(None),
+        there => there.map_err(named)?.ok_or_else(|| io::Error::other("the system did not tell the route"))?,
+    };
+    Ok(Some(there).filter(|there| there.destination == place.destination && there.table == place.table))
 }
 
 /// The system's ways of saying that a route is there already or is not there, as the kinds
@@ -120,15 +135,15 @@ pub(crate) fn add(route: &Route) -> io::Result<()> {
 /// The route that is there is asked for first: FreeBSD takes a second route through another
 /// router as one more way to the same destinations, where the others say that there is one.
 pub(crate) fn replace(route: &Route) -> io::Result<()> {
-    let place = Route::new(route.destination).table(route.table);
-    let there = match send(RTM_GET, &place, false) {
-        Err(error) if error.raw_os_error() == Some(libc::ESRCH) => return add(route),
-        there => there.map_err(named)?,
+    let Some(there) = there(route)? else {
+        return add(route);
     };
-    if there.is_some_and(|there| there.gateway.is_some() && route.gateway.is_some()) {
+    // macOS changes whichever route it finds for the destinations, as it answers a question
+    // about them: the route is changed only once it is known to be there.
+    if there.gateway.is_some() && route.gateway.is_some() {
         return send(RTM_CHANGE, route, false).map(drop).map_err(named);
     }
-    send(RTM_DELETE, &place, false).map_err(named)?;
+    send(RTM_DELETE, &Route::new(route.destination).table(route.table), false).map_err(named)?;
     send(RTM_ADD, route, false).map(drop).map_err(named)
 }
 
@@ -144,11 +159,12 @@ pub(crate) fn remove(route: &Route) -> io::Result<()> {
         through.link = route.link;
         return send(RTM_DELETE, &through, false).map(drop).map_err(named);
     }
-    let there = send(RTM_GET, &place, false).map_err(named)?.ok_or_else(|| io::Error::other("the system did not tell the route"))?;
+    let missing = || io::Error::new(io::ErrorKind::NotFound, "the system has no such route");
+    let there = there(route)?.ok_or_else(missing)?;
     let other_gateway = route.gateway.is_some_and(|gateway| there.gateway != Some(gateway)) || (route.gateway.is_none() && there.gateway.is_some());
     let other_link = route.link.is_some_and(|link| there.link != Some(link));
     if other_gateway || other_link {
-        return Err(io::Error::new(io::ErrorKind::NotFound, "the system has no such route"));
+        return Err(missing());
     }
     send(RTM_DELETE, &place, false).map(drop).map_err(named)
 }
