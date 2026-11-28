@@ -36,7 +36,7 @@ fn read(path: &Path) -> io::Result<Option<Resolvers>> {
         })
         .collect();
     let search = config.get_search().cloned().or_else(|| config.get_domain().map(|domain| vec![domain.clone()])).unwrap_or_default();
-    Ok(Some(Resolvers { link: None, servers, search }))
+    Ok(Some(Resolvers { link: None, servers, search, domains: Vec::new() }))
 }
 
 // Android has no such file, and OpenBSD keeps its file itself: neither is given resolvers by

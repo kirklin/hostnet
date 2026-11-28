@@ -809,12 +809,13 @@ fn a_bound_socket_sends_through_its_interface() {
 #[cfg(not(target_os = "ios"))]
 fn the_resolvers_of_the_host_are_listed() {
     let listed = resolvers::list().unwrap();
-    let keys: Vec<Option<u32>> = listed.iter().map(|resolvers| resolvers.link).collect();
+    let keys: Vec<(Option<u32>, &[String])> = listed.iter().map(|resolvers| (resolvers.link, resolvers.domains.as_slice())).collect();
     assert!(keys.is_sorted() && keys.windows(2).all(|pair| pair[0] != pair[1]), "{listed:?}");
     let all = links::list().unwrap();
     for resolvers in &listed {
         assert!(resolvers.link.is_none_or(|index| all.iter().any(|link| link.index == index)), "{resolvers:?}");
         assert!(resolvers.search.iter().all(|domain| !domain.is_empty()), "{resolvers:?}");
+        assert!(resolvers.domains.iter().all(|domain| !domain.is_empty()), "{resolvers:?}");
     }
     let watcher = resolvers::watch().unwrap();
     assert_eq!(watcher.snapshot(), resolvers::list().unwrap());
@@ -1880,11 +1881,12 @@ fn the_resolvers_of_an_interface_are_set_and_put_back() {
 #[ignore = "creates an interface and changes its resolvers"]
 #[cfg(target_os = "macos")]
 fn the_resolvers_of_an_interface_are_set_and_put_back() {
-    use hostnet::resolvers::Setting;
+    use hostnet::resolvers::{Resolvers, Setting};
 
     let device = tun("hostnet-names", "10.97.47.1/24", "fd97:47::1/64");
     let asked = || printed("scutil", &["--dns"]);
     assert!(!asked().contains("hostnet-test.invalid"));
+    let mut watcher = resolvers::watch().unwrap();
     let setting = |server: &str| Setting::new(&[ip(server)]).domains(&["hostnet-test.invalid"]);
     // What a run left behind is what the next run writes over.
     std::mem::forget(resolvers::set(Some(device.index()), &setting("192.0.2.53")).unwrap());
@@ -1894,12 +1896,23 @@ fn the_resolvers_of_an_interface_are_set_and_put_back() {
         assert!(start.elapsed() < Duration::from_secs(10), "{}", asked());
         std::thread::sleep(Duration::from_millis(50));
     }
+    // A service with resolvers alone is of the host, whatever interface it was set for.
+    let set = Resolvers::new(None, &[ip("192.0.2.54")]).domains(&["hostnet-test.invalid"]);
+    assert!(resolvers::list().unwrap().contains(&set), "{:?}", resolvers::list().unwrap());
+    await_change(&mut watcher, "the resolvers that were set", |change| match change {
+        Change::Added(new) | Change::Changed { new, .. } if new == set => Some(()),
+        _ => None,
+    });
     kept.remove().unwrap();
     let start = Instant::now();
     while asked().contains("hostnet-test.invalid") {
         assert!(start.elapsed() < Duration::from_secs(10), "{}", asked());
         std::thread::sleep(Duration::from_millis(50));
     }
+    await_change(&mut watcher, "the resolvers that were taken back", |change| match change {
+        Change::Removed(old) if old == set => Some(()),
+        _ => None,
+    });
 }
 
 /// A Linux that runs systemd-resolved keeps resolvers for each interface.

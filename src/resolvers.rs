@@ -18,19 +18,24 @@ pub struct Resolvers {
     /// The domains the host puts behind a name that has too few of its own, in the order it
     /// tries them.
     pub search: Vec<String>,
+    /// The domains whose names the host asks these resolvers: a name under the domains of
+    /// several sets is asked of the set that names the longest of them. With none, every
+    /// name is asked of them; resolvers that are asked every name and have domains of their
+    /// own besides list those with the root `.` behind them.
+    pub domains: Vec<String>,
 }
 
 impl Resolvers {
     /// The resolvers of an interface, or with `None` those of the host as a whole, with no
-    /// domains to search.
+    /// domains to search and for every name.
     ///
     /// ```
     /// use hostnet::resolvers::Resolvers;
-    /// let resolvers = Resolvers::new(Some(7), &["192.0.2.53".parse().unwrap()]).search(&["example.net"]);
-    /// assert_eq!((resolvers.link, resolvers.search.as_slice()), (Some(7), &["example.net".to_owned()][..]));
+    /// let resolvers = Resolvers::new(Some(7), &["192.0.2.53".parse().unwrap()]).search(&["example.net"]).domains(&["corp.example"]);
+    /// assert_eq!((resolvers.link, resolvers.search.as_slice(), resolvers.domains.as_slice()), (Some(7), &["example.net".to_owned()][..], &["corp.example".to_owned()][..]));
     /// ```
     pub fn new(link: Option<u32>, servers: &[IpAddr]) -> Resolvers {
-        Resolvers { link, servers: servers.to_vec(), search: Vec::new() }
+        Resolvers { link, servers: servers.to_vec(), search: Vec::new(), domains: Vec::new() }
     }
 
     /// The resolvers with these domains to search.
@@ -38,18 +43,49 @@ impl Resolvers {
         self.search = domains.iter().map(|domain| (*domain).to_owned()).collect();
         self
     }
-}
 
-impl Item for Resolvers {
-    type Key = Option<u32>;
-
-    fn key(&self) -> Option<u32> {
-        self.link
+    /// The resolvers for the names under these domains.
+    pub fn domains(mut self, domains: &[&str]) -> Resolvers {
+        self.domains = domains.iter().map(|domain| (*domain).to_owned()).collect();
+        self
     }
 }
 
+/// The host, or an interface, has one set of resolvers for each list of domains.
+impl Item for Resolvers {
+    type Key = (Option<u32>, Vec<String>);
+
+    fn key(&self) -> Self::Key {
+        (self.link, self.domains.clone())
+    }
+}
+
+/// The domains a set of resolvers is listed with, from those the system names for it: each
+/// once, without the dots around it, and the root, which the empty name and `.` stand for, as
+/// `.` behind the others. `every` says that the set is asked every name, whether or not the
+/// root is among its domains. None for a set that is asked no name at all.
+#[cfg(target_os = "macos")]
+pub(crate) fn asked<'a>(named: impl IntoIterator<Item = &'a str>, mut every: bool) -> Option<Vec<String>> {
+    let mut domains: Vec<String> = Vec::new();
+    for domain in named {
+        let domain = domain.trim_matches('.');
+        if domain.is_empty() {
+            every = true;
+        } else if !domains.iter().any(|other| other.eq_ignore_ascii_case(domain)) {
+            domains.push(domain.to_owned());
+        }
+    }
+    match (every, domains.is_empty()) {
+        (true, false) => domains.push(".".to_owned()),
+        (false, true) => return None,
+        _ => {}
+    }
+    Some(domains)
+}
+
 /// The resolvers of the host: those of the host as a whole first, where the system has such,
-/// then those of each interface in the order of the interfaces.
+/// then those of each interface in the order of the interfaces; of several sets of the host
+/// or of one interface, the one without domains of its own first.
 ///
 /// A host that asks a resolver of its own, as one on which systemd-resolved runs does, is
 /// listed with the resolvers that one asks in turn.
@@ -79,7 +115,8 @@ pub fn watch() -> io::Result<Watcher<Resolvers>> {
 /// Tells the library the resolvers of the host, where the system tells a program of them
 /// through its frameworks alone: an application of Android reports the resolvers of the
 /// networks that `ConnectivityManager` calls back with, a packet tunnel provider of iOS those
-/// of the path it is told of. One set for each interface, or one for the host as a whole.
+/// of the path it is told of. One set for each interface and set of domains, or for the host
+/// as a whole.
 ///
 /// From the first report on, [`list`] gives what was reported last, and a watcher made
 /// with [`watch`] tells how each report differs from the one before.
@@ -123,9 +160,9 @@ mod reported {
     }
 
     pub(super) fn set(mut resolvers: Vec<Resolvers>) {
-        // One set for each interface: of several, the first.
+        // One set for each interface and set of domains: of several, the first.
         resolvers.sort_by_key(Item::key);
-        resolvers.dedup_by_key(|resolvers| resolvers.link);
+        resolvers.dedup_by_key(|resolvers| resolvers.key());
         let mut reported = lock();
         // A watcher that is gone has let go of its set.
         reported.watched.retain(|watched| match watched.upgrade() {
@@ -264,4 +301,30 @@ mod dhcp;
 #[cfg(feature = "dhcp")]
 pub fn dhcp(link: u32, timeout: std::time::Duration) -> io::Result<Resolvers> {
     dhcp::ask(link, timeout)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_resolvers_without_domains_come_first_among_those_of_one_interface() {
+        let server: IpAddr = "192.0.2.53".parse().unwrap();
+        let mut listed = [Resolvers::new(Some(3), &[server]).domains(&["corp.example"]), Resolvers::new(None, &[server]).domains(&["corp.example"]), Resolvers::new(Some(3), &[server]), Resolvers::new(None, &[server])];
+        listed.sort_by_key(Item::key);
+        let domains = |resolvers: &Resolvers| (resolvers.link, resolvers.domains.join(" "));
+        assert_eq!(listed.iter().map(domains).collect::<Vec<_>>(), [(None, String::new()), (None, "corp.example".to_owned()), (Some(3), String::new()), (Some(3), "corp.example".to_owned())]);
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn the_root_stands_behind_the_domains_of_resolvers_that_are_asked_every_name() {
+        let listed = |named: &[&str], every: bool| asked(named.iter().copied(), every).map(|domains| domains.join(" "));
+        assert_eq!(listed(&["corp.example.", ".lab.example", "CORP.example"], false).as_deref(), Some("corp.example lab.example"));
+        assert_eq!(listed(&["corp.example", ""], false).as_deref(), Some("corp.example ."));
+        assert_eq!(listed(&["corp.example"], true).as_deref(), Some("corp.example ."));
+        assert_eq!(listed(&["."], false).as_deref(), Some(""));
+        assert_eq!(listed(&[], true).as_deref(), Some(""));
+        assert_eq!(listed(&[], false), None);
+    }
 }

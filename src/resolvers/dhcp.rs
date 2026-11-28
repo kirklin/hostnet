@@ -62,7 +62,7 @@ fn handed(message: &Message, link: u32) -> Resolvers {
         (_, Some(DhcpOption::DomainName(name))) => vec![name.trim_end_matches('.').to_owned()],
         _ => Vec::new(),
     };
-    Resolvers { link: Some(link), servers, search: search.into_iter().filter(|domain| !domain.is_empty()).collect() }
+    Resolvers { link: Some(link), servers, search: search.into_iter().filter(|domain| !domain.is_empty()).collect(), domains: Vec::new() }
 }
 
 /// Where the question is sent so that it leaves through `link`: to everyone, from a socket
@@ -376,12 +376,12 @@ mod tests {
                 DhcpOption::DomainSearch(vec!["two.example.".parse::<Name>().unwrap(), "three.example.".parse::<Name>().unwrap()]),
             ],
         );
-        let expected = |search: &[&str]| Resolvers { link: Some(7), servers: servers.iter().copied().map(IpAddr::V4).collect(), search: search.iter().map(|domain| (*domain).to_owned()).collect() };
+        let expected = |search: &[&str]| Resolvers { link: Some(7), servers: servers.iter().copied().map(IpAddr::V4).collect(), search: search.iter().map(|domain| (*domain).to_owned()).collect(), domains: Vec::new() };
         assert_eq!(offered(&listed, asked.xid(), 7), Some(expected(&["two.example", "three.example"])));
         let named = answer(&asked, MessageType::Offer, vec![DhcpOption::DomainNameServer(servers.clone()), DhcpOption::DomainName("one.example".to_owned())]);
         assert_eq!(offered(&named, asked.xid(), 7), Some(expected(&["one.example"])));
         // A server that hands out no resolvers says so.
-        assert_eq!(offered(&answer(&asked, MessageType::Offer, Vec::new()), asked.xid(), 7), Some(Resolvers { link: Some(7), servers: Vec::new(), search: Vec::new() }));
+        assert_eq!(offered(&answer(&asked, MessageType::Offer, Vec::new()), asked.xid(), 7), Some(Resolvers { link: Some(7), servers: Vec::new(), search: Vec::new(), domains: Vec::new() }));
     }
 
     /// What a packet filter device hands out for `frames`: each behind a header that tells

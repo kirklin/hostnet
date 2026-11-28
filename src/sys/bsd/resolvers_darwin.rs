@@ -14,14 +14,16 @@ use core_foundation::dictionary::CFDictionary;
 use core_foundation::string::CFString;
 use system_configuration::dynamic_store::{SCDynamicStore, SCDynamicStoreBuilder};
 
-use crate::resolvers::{Resolvers, Setting, Undo};
+use crate::resolvers::{Resolvers, Setting, Undo, asked};
 use crate::sys::unix::poller::{self, Source};
-use crate::watch::{Shared, Watcher};
+use crate::watch::{Item, Shared, Watcher};
 
 /// What the host asks whatever interface a question leaves through.
 const GLOBAL: &str = "State:/Network/Global/DNS";
 /// What each network service brought with it.
 const SERVICES: &str = "State:/Network/Service/[^/]+/DNS";
+/// Where the order is kept in which the system prefers its network services.
+const ORDER: &str = "Setup:/Network/Global/IPv4";
 
 fn store() -> io::Result<SCDynamicStore> {
     SCDynamicStoreBuilder::new("hostnet").build().ok_or_else(|| io::Error::other("the store of the system's configuration could not be opened"))
@@ -35,6 +37,11 @@ fn dictionary(store: &SCDynamicStore, key: &str) -> Option<CFDictionary<CFString
     Some(unsafe { CFDictionary::wrap_under_get_rule(dictionary.as_concrete_TypeRef()) })
 }
 
+/// The string a dictionary has under `key`.
+fn string(dictionary: &CFDictionary<CFString, CFType>, key: &str) -> Option<String> {
+    dictionary.find(CFString::new(key)).and_then(|value| value.downcast::<CFString>()).map(|text| text.to_string())
+}
+
 /// The strings of the list a dictionary has under `key`.
 fn strings(dictionary: &CFDictionary<CFString, CFType>, key: &str) -> Vec<String> {
     let Some(list) = dictionary.find(CFString::new(key)).and_then(|value| value.downcast::<CFArray>()) else {
@@ -45,31 +52,49 @@ fn strings(dictionary: &CFDictionary<CFString, CFType>, key: &str) -> Vec<String
     list.iter().filter_map(|item| item.downcast::<CFString>()).map(|text| text.to_string()).collect()
 }
 
-fn resolvers(dictionary: &CFDictionary<CFString, CFType>, link: Option<u32>) -> Resolvers {
+fn resolvers(dictionary: &CFDictionary<CFString, CFType>, link: Option<u32>, domains: Vec<String>) -> Resolvers {
     let servers = strings(dictionary, "ServerAddresses").iter().filter_map(|text| text.parse::<IpAddr>().ok()).collect();
-    Resolvers { link, servers, search: strings(dictionary, "SearchDomains") }
+    Resolvers { link, servers, search: strings(dictionary, "SearchDomains"), domains }
 }
 
 pub(crate) fn list() -> io::Result<Vec<Resolvers>> {
     let store = store()?;
-    let mut all: Vec<Resolvers> = dictionary(&store, GLOBAL).map(|global| resolvers(&global, None)).into_iter().collect();
-    for key in store.get_keys(SERVICES).iter().flat_map(|keys| keys.iter()) {
-        let key = key.to_string();
-        let Some(service) = dictionary(&store, &key) else {
+    let mut all: Vec<Resolvers> = dictionary(&store, GLOBAL).map(|global| resolvers(&global, None, Vec::new())).into_iter().collect();
+    // The services the system prefers come first, in its order.
+    let order = dictionary(&store, ORDER).map(|setup| strings(&setup, "ServiceOrder")).unwrap_or_default();
+    let mut services: Vec<String> = store.get_keys(SERVICES).iter().flat_map(|keys| keys.iter()).map(|key| key.to_string().trim_end_matches("/DNS").to_owned()).collect();
+    services.sort_by_cached_key(|service| (order.iter().position(|preferred| service.ends_with(&format!("/{preferred}"))).unwrap_or(usize::MAX), service.clone()));
+    for service in services {
+        let Some(brought) = dictionary(&store, &format!("{service}/DNS")) else {
             continue;
         };
-        // The service's interface is named where the service keeps its addresses.
-        let base = key.trim_end_matches("/DNS");
-        let name = ["IPv4", "IPv6"].iter().find_map(|family| {
-            let addresses = dictionary(&store, &format!("{base}/{family}"))?;
-            addresses.find(CFString::new("InterfaceName")).and_then(|name| name.downcast::<CFString>()).map(|name| name.to_string())
-        });
-        let Some(index) = name.and_then(|name| crate::links::named(&name).ok()).map(|link| link.index) else {
+        let mut domains = strings(&brought, "SupplementalMatchDomains");
+        // The service's interface is named where the service keeps its addresses. A service
+        // with addresses is asked every name unless it names domains, and the domains that
+        // were set up for it count with those it brought. A service without addresses is
+        // one for the domains it names, and may name its interface beside them.
+        let addressed = ["IPv4", "IPv6"].iter().find_map(|family| string(&dictionary(&store, &format!("{service}/{family}"))?, "InterfaceName"));
+        if addressed.is_some() {
+            domains.extend(dictionary(&store, &format!("{}/DNS", service.replacen("State:", "Setup:", 1))).iter().flat_map(|setup| strings(setup, "SupplementalMatchDomains")));
+        }
+        let every = addressed.is_some() && domains.is_empty();
+        let name = addressed.or_else(|| string(&brought, "InterfaceName").filter(|name| name != "*"));
+        let Some(domains) = asked(domains.iter().map(String::as_str), every) else {
             continue;
         };
-        // An interface with several services is listed once, with what the first brought.
-        if !all.iter().any(|other| other.link == Some(index)) {
-            all.push(resolvers(&service, Some(index)));
+        let link = match name {
+            Some(name) => match crate::links::named(&name) {
+                Ok(link) => Some(link.index),
+                Err(_) => continue,
+            },
+            None => None,
+        };
+        // Several services with resolvers for the same names of one interface are listed
+        // once, with what the first brought. A service without an interface that is asked
+        // every name is where the host got its own resolvers from, which are listed first.
+        let resolvers = resolvers(&brought, link, domains);
+        if !all.iter().any(|other| other.key() == resolvers.key()) {
+            all.push(resolvers);
         }
     }
     Ok(all)

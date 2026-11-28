@@ -87,7 +87,7 @@ fn example(local: std::net::SocketAddr, remote: std::net::SocketAddr) -> std::io
 }
 ```
 
-`hostnet::resolvers` lists and watches the resolvers the host asks for names, sets those of an interface or of the host for as long as an `Override` is kept, and, with the `dhcp` feature, asks the DHCP server of a network which resolvers it hands out.
+`hostnet::resolvers` lists and watches the resolvers the host asks for names, each set with the domains whose names it is asked, sets those of an interface or of the host for as long as an `Override` is kept, and, with the `dhcp` feature, asks the DHCP server of a network which resolvers it hands out.
 
 ## Systems
 

@@ -82,7 +82,7 @@ pub(crate) fn list() -> Result<Vec<Resolvers>> {
             let index = if row.Anonymous1.Anonymous.IfIndex != 0 { row.Anonymous1.Anonymous.IfIndex } else { row.Ipv6IfIndex };
             if !servers.is_empty() && index != 0 {
                 let suffix = pointed(row.DnsSuffix);
-                all.push(Resolvers { link: Some(index), servers, search: Some(suffix).filter(|suffix| !suffix.is_empty()).into_iter().collect() });
+                all.push(Resolvers { link: Some(index), servers, search: Some(suffix).filter(|suffix| !suffix.is_empty()).into_iter().collect(), domains: Vec::new() });
             }
             adapter = row.Next;
         }
