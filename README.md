@@ -103,7 +103,7 @@ fn example(local: std::net::SocketAddr, remote: std::net::SocketAddr) -> std::io
 | NetBSD | routing socket and `sysctl` | the lists of connections and of open files | `resolv.conf` |
 | OpenBSD | routing socket and `sysctl`, every routing table | the list of open files | `resolv.conf`; a proposal for each interface |
 | illumos | the tables of the IP driver, and the routing socket | the tables of connections, then `/proc` | `resolv.conf` |
-| Windows | IP Helper | the tables of connections | each interface's settings |
+| Windows | IP Helper | the tables of connections | each interface's settings and the name resolution policy |
 
 What a system does not have is not there: `rules` exists on Linux and Android alone, and a function that a system has no way to carry out says `Unsupported`.
 

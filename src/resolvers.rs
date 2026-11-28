@@ -64,7 +64,7 @@ impl Item for Resolvers {
 /// once, without the dots around it, and the root, which the empty name and `.` stand for, as
 /// `.` behind the others. `every` says that the set is asked every name, whether or not the
 /// root is among its domains. None for a set that is asked no name at all.
-#[cfg(target_os = "macos")]
+#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn asked<'a>(named: impl IntoIterator<Item = &'a str>, mut every: bool) -> Option<Vec<String>> {
     let mut domains: Vec<String> = Vec::new();
     for domain in named {
@@ -317,7 +317,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "macos")]
+    #[cfg(any(windows, target_os = "macos"))]
     fn the_root_stands_behind_the_domains_of_resolvers_that_are_asked_every_name() {
         let listed = |named: &[&str], every: bool| asked(named.iter().copied(), every).map(|domains| domains.join(" "));
         assert_eq!(listed(&["corp.example.", ".lab.example", "CORP.example"], false).as_deref(), Some("corp.example lab.example"));

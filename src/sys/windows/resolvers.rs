@@ -1,12 +1,13 @@
-//! The resolvers of Windows, which keeps them for each interface: the adapters tell theirs,
-//! and the registry, where they are kept, tells that they changed.
+//! The resolvers of Windows, which keeps them for each interface, and rules that send the
+//! names under some domains to resolvers of their own: the adapters tell theirs, and the
+//! registry, where they and the rules are kept, tells the rules and that either changed.
 
 use std::ffi::c_void;
 use std::io::{Error, Result};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::Arc;
 
-use windows_sys::Win32::Foundation::{CloseHandle, ERROR_BUFFER_OVERFLOW, ERROR_NO_DATA, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{CloseHandle, ERROR_BUFFER_OVERFLOW, ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_DATA, ERROR_NO_MORE_ITEMS, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::NetworkManagement::IpHelper::{
     ConvertInterfaceLuidToGuid, DNS_INTERFACE_SETTINGS, DNS_INTERFACE_SETTINGS_VERSION1, DNS_SETTING_IPV6, DNS_SETTING_NAMESERVER, DNS_SETTING_SEARCHLIST,
     FreeInterfaceDnsSettings, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_FRIENDLY_NAME, GAA_FLAG_SKIP_MULTICAST, GAA_FLAG_SKIP_UNICAST, GetAdaptersAddresses,
@@ -14,19 +15,26 @@ use windows_sys::Win32::NetworkManagement::IpHelper::{
 };
 use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6, AF_UNSPEC, SOCKADDR, SOCKADDR_IN, SOCKADDR_IN6};
 use windows_sys::Win32::System::Registry::{
-    HKEY, HKEY_LOCAL_MACHINE, KEY_NOTIFY, KEY_SET_VALUE, REG_DWORD, REG_MULTI_SZ, REG_NOTIFY_CHANGE_LAST_SET, REG_NOTIFY_CHANGE_NAME, REG_NOTIFY_THREAD_AGNOSTIC,
-    REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteKeyW, RegNotifyChangeKeyValue, RegOpenKeyExW, RegSetValueExW,
+    HKEY, HKEY_LOCAL_MACHINE, KEY_ENUMERATE_SUB_KEYS, KEY_NOTIFY, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_DWORD, REG_MULTI_SZ, REG_NOTIFY_CHANGE_LAST_SET, REG_NOTIFY_CHANGE_NAME,
+    REG_NOTIFY_THREAD_AGNOSTIC, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteKeyW, RegEnumKeyExW, RegNotifyChangeKeyValue, RegOpenKeyExW,
+    RegQueryValueExW, RegSetValueExW,
 };
 use windows_sys::Win32::System::Threading::{CreateEventW, INFINITE, RegisterWaitForSingleObject, UnregisterWaitEx, WT_EXECUTEINWAITTHREAD};
 use windows_sys::core::GUID;
 
 use super::ip::{check, luid, wide};
 use super::worker::{self, Registration, Source};
-use crate::resolvers::{Resolvers, Setting, Undo};
-use crate::watch::{Shared, Watcher};
+use crate::resolvers::{Resolvers, Setting, Undo, asked};
+use crate::watch::{Item, Shared, Watcher};
 
-/// Where the settings of each IP version are kept, one key for each interface below.
-const KEYS: [&str; 2] = [r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces", r"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces"];
+/// What is watched: where the settings of each IP version are kept, one key for each
+/// interface below, and the keys the rules of the name resolution policy come and go below.
+const KEYS: [&str; 4] = [
+    r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces",
+    r"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces",
+    r"SYSTEM\CurrentControlSet\Services\Dnscache\Parameters",
+    r"SOFTWARE\Policies",
+];
 
 /// The address in a socket address of either family.
 ///
@@ -85,6 +93,128 @@ pub(crate) fn list() -> Result<Vec<Resolvers>> {
                 all.push(Resolvers { link: Some(index), servers, search: Some(suffix).filter(|suffix| !suffix.is_empty()).into_iter().collect(), domains: Vec::new() });
             }
             adapter = row.Next;
+        }
+    }
+    // Several rules for the same domains are listed once, with the resolvers of the first.
+    for rule in read_rules()? {
+        if !all.iter().any(|other| other.key() == rule.key()) {
+            all.push(rule);
+        }
+    }
+    Ok(all)
+}
+
+/// A key of the registry that is open for reading, and closed when this goes.
+struct Key(HKEY);
+
+impl Drop for Key {
+    fn drop(&mut self) {
+        // SAFETY: the key is open and closed once.
+        unsafe { RegCloseKey(self.0) };
+    }
+}
+
+impl Key {
+    /// The key under `path` below `parent`, or none where there is no such key.
+    fn open(parent: HKEY, path: &str) -> Result<Option<Key>> {
+        let mut key: HKEY = std::ptr::null_mut();
+        // SAFETY: the path ends with a NUL and `key` is writable.
+        match unsafe { RegOpenKeyExW(parent, wide(path).as_ptr(), 0, KEY_ENUMERATE_SUB_KEYS | KEY_QUERY_VALUE, &mut key) } {
+            ERROR_FILE_NOT_FOUND => Ok(None),
+            code => check(code).map(|()| Some(Key(key))),
+        }
+    }
+
+    /// The names of the keys right below this one, in the order of the alphabet.
+    fn below(&self) -> Result<Vec<String>> {
+        let mut names = Vec::new();
+        // The name of a key has at most 255 characters.
+        let mut name = [0u16; 256];
+        loop {
+            let mut length = name.len() as u32;
+            // SAFETY: `name` is writable for `length` characters.
+            match unsafe { RegEnumKeyExW(self.0, names.len() as u32, name.as_mut_ptr(), &mut length, std::ptr::null(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) } {
+                ERROR_NO_MORE_ITEMS => break,
+                code => check(code)?,
+            }
+            names.push(String::from_utf16_lossy(&name[..length as usize]));
+        }
+        names.sort();
+        Ok(names)
+    }
+
+    /// The value under `name` as it is kept, with its kind; none where there is no such value.
+    fn value(&self, name: &str) -> Result<Option<(u32, Vec<u8>)>> {
+        let name = wide(name);
+        let mut bytes = vec![0u8; 512];
+        loop {
+            let (mut kind, mut size) = (0u32, bytes.len() as u32);
+            // SAFETY: the name ends with a NUL and `bytes` is writable for `size` bytes.
+            match unsafe { RegQueryValueExW(self.0, name.as_ptr(), std::ptr::null(), &mut kind, bytes.as_mut_ptr(), &mut size) } {
+                ERROR_FILE_NOT_FOUND => return Ok(None),
+                // The call says how much room the value needs.
+                ERROR_MORE_DATA => bytes.resize(size as usize, 0),
+                code => {
+                    check(code)?;
+                    bytes.truncate(size as usize);
+                    return Ok(Some((kind, bytes)));
+                }
+            }
+        }
+    }
+
+    /// The number under `name`, or none where no number is kept there.
+    fn number(&self, name: &str) -> Result<Option<u32>> {
+        Ok(self.value(name)?.filter(|(kind, _)| *kind == REG_DWORD).and_then(|(_, bytes)| Some(u32::from_le_bytes(bytes.try_into().ok()?))))
+    }
+
+    /// The texts under `name`: the one of a value that keeps one, each of a value that keeps
+    /// a list, where a NUL ends each text and one more the list.
+    fn texts(&self, name: &str) -> Result<Vec<String>> {
+        let Some((_, bytes)) = self.value(name)?.filter(|(kind, _)| matches!(*kind, REG_SZ | REG_MULTI_SZ)) else {
+            return Ok(Vec::new());
+        };
+        let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|unit| u16::from_le_bytes(*unit)).collect();
+        Ok(units.split(|unit| *unit == 0).take_while(|text| !text.is_empty()).map(String::from_utf16_lossy).collect())
+    }
+}
+
+/// The domains a rule is for, from the names it keeps: a domain has a dot before it, a dot
+/// alone stands for every name, and a name with dots inside and none before is a name that
+/// the rule is for by itself. A name without a dot is the beginning of names, which no domain
+/// stands for.
+fn rule_domains(names: &[String]) -> Option<Vec<String>> {
+    asked(names.iter().map(String::as_str).filter(|name| name.contains('.')), false)
+}
+
+/// The resolvers a rule names, with semicolons between them. A resolver that is named
+/// otherwise than by its address is left out.
+fn rule_servers(named: &str) -> Vec<IpAddr> {
+    named.split(';').filter_map(|server| server.trim().parse().ok()).collect()
+}
+
+/// The rules of the name resolution policy that send the names under some domains to
+/// resolvers of their own, whatever interface has them. Where a policy of the domain brought
+/// rules, or only the key for them, Windows goes by those and passes over the ones that were
+/// made on the host.
+fn read_rules() -> Result<Vec<Resolvers>> {
+    let Some(rules) = [POLICY_RULES, RULES].into_iter().find_map(|path| Key::open(HKEY_LOCAL_MACHINE, path).transpose()).transpose()? else {
+        return Ok(Vec::new());
+    };
+    let mut all = Vec::new();
+    for name in rules.below()? {
+        // A rule may go between the listing and the reading.
+        let Some(rule) = Key::open(rules.0, &name)? else {
+            continue;
+        };
+        // A rule of DirectAccess is in force only while the host is away from the network
+        // the rule is of, which the rule does not tell.
+        if rule.number("ConfigOptions")?.is_none_or(|options| options & (GENERIC_SERVERS | DIRECT_ACCESS) != GENERIC_SERVERS) {
+            continue;
+        }
+        let servers: Vec<IpAddr> = rule.texts("GenericDNSServers")?.iter().flat_map(|named| rule_servers(named)).collect();
+        if let Some(domains) = rule_domains(&rule.texts("Name")?).filter(|_| !servers.is_empty()) {
+            all.push(Resolvers { link: None, servers, search: Vec::new(), domains });
         }
     }
     Ok(all)
@@ -149,6 +279,10 @@ fn give(interface: GUID, v6: bool, servers: Option<&str>, search: Option<&str>) 
 /// The rules that send the names under some domains to resolvers of their own, whatever
 /// interface has them.
 const RULES: &str = r"SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig";
+/// The rules of that kind which a policy of the domain brought.
+const POLICY_RULES: &str = r"SOFTWARE\Policies\Microsoft\Windows NT\DNSClient\DnsPolicyConfig";
+/// A rule names resolvers that are reached through DirectAccess.
+const DIRECT_ACCESS: u32 = 0x4;
 /// A rule names resolvers for its domains.
 const GENERIC_SERVERS: u32 = 0x8;
 
@@ -342,4 +476,21 @@ pub(crate) fn watch() -> Result<Watcher<Resolvers>> {
     }
     worker::paused(|| list().map(|resolvers| shared.reset(resolvers)))?;
     Ok(Watcher::new(shared, watch))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rule_is_for_the_domains_and_the_resolvers_it_names() {
+        let domains = |names: &[&str]| rule_domains(&names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>()).map(|domains| domains.join(" "));
+        assert_eq!(domains(&[".corp.example", "host.lab.example", ".CORP.example"]).as_deref(), Some("corp.example host.lab.example"));
+        assert_eq!(domains(&["."]).as_deref(), Some(""));
+        assert_eq!(domains(&[".corp.example", "."]).as_deref(), Some("corp.example ."));
+        // The beginning of names is under no domain.
+        assert_eq!(domains(&["host"]), None);
+        let servers: Vec<IpAddr> = ["192.0.2.53", "2001:db8::53"].iter().map(|server| server.parse().unwrap()).collect();
+        assert_eq!(rule_servers("192.0.2.53; 2001:db8::53;resolver.corp.example"), servers);
+    }
 }

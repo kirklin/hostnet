@@ -1838,7 +1838,7 @@ fn the_resolvers_of_an_interface_are_set_and_put_back() {
 #[ignore = "creates an interface and changes its resolvers"]
 #[cfg(windows)]
 fn the_resolvers_of_an_interface_are_set_and_put_back() {
-    use hostnet::resolvers::Setting;
+    use hostnet::resolvers::{Resolvers, Setting};
 
     let device = tun("hostnet-names", "10.97.47.1/24", "fd97:47::1/64");
     let index = device.index();
@@ -1856,7 +1856,7 @@ fn the_resolvers_of_an_interface_are_set_and_put_back() {
         Change::Added(new) | Change::Changed { new, .. } if new.link == Some(index) && new.servers.len() == 2 => Some(new),
         _ => None,
     });
-    assert!(servers.iter().all(|server| told.servers.contains(server)), "{told:?}");
+    assert!(servers.iter().all(|server| told.servers.contains(server)) && told.domains.is_empty(), "{told:?}");
     assert_eq!(of_interface().map(|resolvers| resolvers.servers.len()), Some(2));
     assert!(shown().contains("192.0.2.53") && shown().contains("2001:db8::53"), "{}", shown());
     kept.remove().unwrap();
@@ -1871,8 +1871,19 @@ fn the_resolvers_of_an_interface_are_set_and_put_back() {
     let kept = resolvers::set(Some(index), &split("192.0.2.54")).unwrap();
     assert!(rules().contains(".hostnet-test.invalid") && rules().contains("192.0.2.54") && !rules().contains("192.0.2.53"), "{}", rules());
     assert_eq!(of_interface(), None);
+    // A rule is of the host, whatever interface it was set for.
+    let ruled = Resolvers::new(None, &[ip("192.0.2.54")]).domains(&["hostnet-test.invalid"]);
+    assert!(resolvers::list().unwrap().contains(&ruled), "{:?}", resolvers::list().unwrap());
+    await_change(&mut watcher, "the rule that was set", |change| match change {
+        Change::Added(new) | Change::Changed { new, .. } if new == ruled => Some(()),
+        _ => None,
+    });
     drop(kept);
     assert!(!rules().contains("hostnet-test.invalid"), "{}", rules());
+    await_change(&mut watcher, "the rule that was removed", |change| match change {
+        Change::Removed(old) if old == ruled => Some(()),
+        _ => None,
+    });
 }
 
 /// macOS keeps resolvers for each network service. The test's are for the names under a
