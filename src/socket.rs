@@ -95,7 +95,8 @@ pub fn set_table(socket: &impl Handle, table: u32) -> io::Result<()> {
     sys::set_table(socket, table)
 }
 
-/// The routing table the packets of a socket are looked up in.
+/// The routing table the packets of a socket are looked up in. FreeBSD tells it from 14.3 on;
+/// an earlier one says [`io::ErrorKind::Unsupported`].
 #[cfg(any(target_os = "freebsd", target_os = "openbsd"))]
 pub fn table(socket: &impl Handle) -> io::Result<u32> {
     sys::table(socket)

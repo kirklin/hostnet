@@ -100,10 +100,16 @@ pub(crate) fn table(socket: &impl AsFd) -> io::Result<u32> {
     let mut table: libc::c_int = 0;
     let mut length = size_of::<libc::c_int>() as libc::socklen_t;
     // SAFETY: `table` is writable for `length` bytes.
-    match unsafe { libc::getsockopt(socket.as_fd().as_raw_fd(), libc::SOL_SOCKET, OPTION, (&raw mut table).cast(), &mut length) } {
-        0 => Ok(table as u32),
-        _ => Err(io::Error::last_os_error()),
+    if unsafe { libc::getsockopt(socket.as_fd().as_raw_fd(), libc::SOL_SOCKET, OPTION, (&raw mut table).cast(), &mut length) } != 0 {
+        let error = io::Error::last_os_error();
+        // FreeBSD before 14.3 sets the table of a socket and does not tell it.
+        #[cfg(target_os = "freebsd")]
+        if error.raw_os_error() == Some(libc::ENOPROTOOPT) {
+            return Err(io::Error::new(io::ErrorKind::Unsupported, "FreeBSD before 14.3 does not tell the routing table of a socket"));
+        }
+        return Err(error);
     }
+    Ok(table as u32)
 }
 
 /// FreeBSD and OpenBSD look the packets of a socket up in the routing table it names.

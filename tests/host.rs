@@ -982,8 +982,12 @@ fn what_is_set_apart_goes_the_way_it_went_before() {
         // table: the socket uses it, and a route that changes there changes in it.
         #[cfg(any(target_os = "freebsd", target_os = "openbsd"))]
         {
-            let table = socket::table(&own).unwrap();
-            assert_eq!(table, 1);
+            let table = 1;
+            // FreeBSD before 14.3 does not tell the table of a socket.
+            match socket::table(&own) {
+                Err(error) if cfg!(target_os = "freebsd") && error.kind() == io::ErrorKind::Unsupported => {}
+                told => assert_eq!(told.unwrap(), table),
+            }
             let copied = |router: &str| ours().iter().any(|route| route.table == table && route.destination == net(destination) && route.gateway == Some(ip(router)));
             assert!(copied(router), "{:#?}", ours());
             routes::replace(&Route::new(net(destination)).gateway(ip(other)).link(uplink.index())).unwrap();
