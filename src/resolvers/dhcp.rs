@@ -22,6 +22,9 @@ const SERVER: u16 = 67;
 
 /// How long an answer is waited for before the question is sent again.
 const AGAIN: Duration = Duration::from_secs(1);
+/// How long a port that another program holds for itself is waited for before it is tried
+/// again.
+const BUSY: Duration = Duration::from_millis(50);
 
 /// The question of a client that looks for servers, from the interface with this hardware
 /// address. Servers answer it to everyone, so that a client without an address hears them.
@@ -308,11 +311,18 @@ pub(super) fn ask(link: u32, timeout: Duration) -> io::Result<Resolvers> {
     if link.hardware_address.is_empty() || link.hardware_address.len() > 16 {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "the interface has no hardware address for a DHCP server to know it by"));
     }
-    let mut port = Port::open(&link)?;
+    let end = Instant::now() + timeout;
+    let mut port = loop {
+        match Port::open(&link) {
+            // The DHCP client of the system takes the port for itself a moment while it renews
+            // its lease, as the one of macOS does.
+            Err(error) if error.kind() == io::ErrorKind::AddrInUse && Instant::now() < end => std::thread::sleep(BUSY),
+            opened => break opened?,
+        }
+    };
     let question = question(&link.hardware_address);
     let mut bytes = Vec::new();
     question.encode(&mut Encoder::new(&mut bytes)).map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error.to_string()))?;
-    let end = Instant::now() + timeout;
     let mut next = Instant::now();
     loop {
         let now = Instant::now();

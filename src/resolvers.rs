@@ -299,7 +299,9 @@ mod dhcp;
 ///
 /// The question leaves from the port of DHCP clients, which takes the privilege to bind it,
 /// or on OpenBSD and NetBSD in a frame written to the interface, which takes the privilege
-/// to do that. It fails with [`io::ErrorKind::TimedOut`] where no server answers.
+/// to do that. While the DHCP client of the system holds that port for itself, as the one of
+/// macOS does while it renews a lease, the question waits for the port within `timeout`. It
+/// fails with [`io::ErrorKind::TimedOut`] where no server answers.
 #[cfg(feature = "dhcp")]
 pub fn dhcp(link: u32, timeout: std::time::Duration) -> io::Result<Resolvers> {
     dhcp::ask(link, timeout)
