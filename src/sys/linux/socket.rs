@@ -111,8 +111,9 @@ pub(crate) fn recv_from_to(socket: &impl AsFd, buffer: &mut [u8]) -> io::Result<
     // SAFETY: plain old data, filled in by the call.
     let mut name: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
     let mut data = libc::iovec { iov_base: buffer.as_mut_ptr().cast(), iov_len: buffer.len() };
-    // Room for an address of either family behind its header, aligned as the headers are.
-    let mut control = [0u64; 8];
+    // Room for an address of either family behind its header, and for what else the socket
+    // may have been told to keep, aligned as the headers are.
+    let mut control = [0u64; 64];
     // SAFETY: plain old data.
     let mut message: libc::msghdr = unsafe { std::mem::zeroed() };
     message.msg_name = (&raw mut name).cast();
@@ -133,15 +134,17 @@ pub(crate) fn recv_from_to(socket: &impl AsFd, buffer: &mut [u8]) -> io::Result<
     // SAFETY: the headers are walked as the kernel wrote them, within `msg_controllen`.
     let mut header = unsafe { libc::CMSG_FIRSTHDR(&raw const message) };
     while !header.is_null() {
-        // SAFETY: `header` is one of the headers of the message, and its data is as long
-        // as its kind says.
+        // SAFETY: `header` is one of the headers of the message, and its data is read only
+        // where the header says it is as long as the address. The kernel cuts short what
+        // does not fit, and says so in the header's length.
         unsafe {
+            let holds = |size: usize| (*header).cmsg_len as usize >= libc::CMSG_LEN(size as libc::c_uint) as usize;
             match ((*header).cmsg_level, (*header).cmsg_type) {
-                (libc::SOL_IP, IP_ORIGDSTADDR) => {
+                (libc::SOL_IP, IP_ORIGDSTADDR) if holds(size_of::<libc::sockaddr_in>()) => {
                     let address: libc::sockaddr_in = std::ptr::read_unaligned(libc::CMSG_DATA(header).cast());
                     to = Some(SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::from(address.sin_addr.s_addr.to_ne_bytes()), u16::from_be(address.sin_port))));
                 }
-                (libc::SOL_IPV6, IPV6_ORIGDSTADDR) => {
+                (libc::SOL_IPV6, IPV6_ORIGDSTADDR) if holds(size_of::<libc::sockaddr_in6>()) => {
                     let address: libc::sockaddr_in6 = std::ptr::read_unaligned(libc::CMSG_DATA(header).cast());
                     to = Some(SocketAddr::V6(SocketAddrV6::new(Ipv6Addr::from(address.sin6_addr.s6_addr), u16::from_be(address.sin6_port), 0, address.sin6_scope_id)));
                 }
@@ -150,7 +153,10 @@ pub(crate) fn recv_from_to(socket: &impl AsFd, buffer: &mut [u8]) -> io::Result<
             header = libc::CMSG_NXTHDR(&raw const message, header);
         }
     }
-    let to = to.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the socket was not told to keep where its datagrams were going"))?;
+    let to = to.ok_or_else(|| match message.msg_flags & libc::MSG_CTRUNC {
+        0 => io::Error::new(io::ErrorKind::InvalidInput, "the socket was not told to keep where its datagrams were going"),
+        _ => io::Error::new(io::ErrorKind::InvalidData, "the socket keeps more about a datagram than there is room for, and where it was going was cut short"),
+    })?;
     Ok((size as usize, from, to))
 }
 

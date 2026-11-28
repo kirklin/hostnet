@@ -598,6 +598,26 @@ fn where_a_datagram_was_going_is_told() {
         sender.send_to(b"second", to).unwrap();
         let (length, from, went) = socket::recv_from_to(&receiver, &mut buffer).unwrap();
         assert_eq!((&buffer[..length], from, went), (&b"second"[..], sender.local_addr().unwrap(), to));
+        // A socket that keeps more about each datagram, which the kernel tells before the
+        // address, tells the address as well.
+        let keep = |level: libc::c_int, option: libc::c_int| {
+            use std::os::fd::AsRawFd;
+            let on: libc::c_int = 1;
+            // SAFETY: the value is readable for its length.
+            let set = unsafe { libc::setsockopt(receiver.as_raw_fd(), level, option, (&raw const on).cast(), size_of::<libc::c_int>() as libc::socklen_t) };
+            assert_eq!(set, 0, "{}", io::Error::last_os_error());
+        };
+        keep(libc::SOL_SOCKET, libc::SO_TIMESTAMP);
+        if to.is_ipv4() {
+            keep(libc::IPPROTO_IP, libc::IP_PKTINFO);
+            keep(libc::IPPROTO_IP, libc::IP_RECVTTL);
+        } else {
+            keep(libc::IPPROTO_IPV6, libc::IPV6_RECVPKTINFO);
+            keep(libc::IPPROTO_IPV6, libc::IPV6_RECVHOPLIMIT);
+        }
+        sender.send_to(b"third", to).unwrap();
+        let (length, from, went) = socket::recv_from_to(&receiver, &mut buffer).unwrap();
+        assert_eq!((&buffer[..length], from, went), (&b"third"[..], sender.local_addr().unwrap(), to));
     }
     // A socket of IPv6 that takes IPv4 too tells of a datagram of IPv4 as one of IPv4.
     let receiver = UdpSocket::bind("[::]:0").unwrap();
