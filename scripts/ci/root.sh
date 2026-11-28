@@ -16,7 +16,9 @@
 #
 # Where the machine has systemd-resolved and a message bus installed, the namespace gets one of
 # each for itself, started as `scripts/linux.ts` starts them: the one the machine runs sees the
-# interfaces of the machine, and none of those the tests make. They end with the program.
+# interfaces of the machine, and none of those the tests make. They end with the program. Where
+# the machine has not both, the namespace has neither: the ones the machine runs are out of its
+# reach, and the tests find a host that systemd-resolved does not run on.
 
 set -eu
 
@@ -57,12 +59,13 @@ if [ "$(uname -s)" = Linux ]; then
         for program in /lib/systemd/systemd-resolved /usr/lib/systemd/systemd-resolved; do
             if [ -x "$program" ]; then resolved="$program"; fi
         done
+        # The directories of the message bus and of systemd-resolved are empty ones of the
+        # namespace, whether or not it gets the two for itself.
+        mkdir -p /run/dbus /run/systemd/resolve
+        mount -t tmpfs -o mode=0755 tmpfs /run/dbus
+        mount -t tmpfs -o mode=0755 tmpfs /run/systemd/resolve
         if [ -n "$resolved" ] && command -v dbus-daemon > /dev/null && id systemd-resolve > /dev/null 2>&1; then
-            # The directories of the two are empty ones of the namespace; the one
-            # systemd-resolved keeps its files in belongs to the user it runs as.
-            mkdir -p /run/dbus /run/systemd/resolve
-            mount -t tmpfs -o mode=0755 tmpfs /run/dbus
-            mount -t tmpfs -o mode=0755 tmpfs /run/systemd/resolve
+            # The directory systemd-resolved keeps its files in belongs to the user it runs as.
             chown systemd-resolve:systemd-resolve /run/systemd/resolve
             # Each is there once it answers: the bus by its socket, systemd-resolved on the bus.
             waited() {

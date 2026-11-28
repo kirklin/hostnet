@@ -1945,19 +1945,22 @@ fn the_resolvers_of_an_interface_are_set_and_put_back() {
         assert_eq!(refused.kind(), io::ErrorKind::Unsupported, "{refused}");
         return;
     }
+    // systemd-resolved before version 240 has no default route of its own for an interface,
+    // and its tool no word for one.
+    let routed = !shown("default-route").contains("Unknown operation");
 
     // Resolvers for the names under a domain.
     let kept = resolvers::set(Some(device.index()), &Setting::new(&servers).search(&["one.example"]).domains(&["hostnet-test.invalid"])).unwrap();
     assert!(shown("dns").contains("192.0.2.53") && shown("dns").contains("2001:db8::53"), "{}", shown("dns"));
     assert!(shown("domain").contains("~hostnet-test.invalid") && shown("domain").contains("one.example") && !shown("domain").contains("~."), "{}", shown("domain"));
-    assert!(shown("default-route").contains("no"), "{}", shown("default-route"));
+    assert!(!routed || shown("default-route").contains("no"), "{}", shown("default-route"));
 
     // Resolvers for every name, in place of the others.
     let every = resolvers::set(Some(device.index()), &Setting::new(&servers[..1])).unwrap();
     std::mem::forget(kept);
     assert!(shown("dns").contains("192.0.2.53") && !shown("dns").contains("2001:db8::53"), "{}", shown("dns"));
     assert!(shown("domain").contains("~.") && !shown("domain").contains("hostnet-test.invalid"), "{}", shown("domain"));
-    assert!(shown("default-route").contains("yes"), "{}", shown("default-route"));
+    assert!(!routed || shown("default-route").contains("yes"), "{}", shown("default-route"));
     every.remove().unwrap();
     assert!(!shown("dns").contains("192.0.2.53") && !shown("domain").contains("~."), "{} {}", shown("dns"), shown("domain"));
 
@@ -1987,6 +1990,9 @@ fn the_resolvers_systemd_resolved_keeps_are_listed_with_their_domains() {
     let servers = [ip("192.0.2.53"), ip("2001:db8::53")];
     let tell = |what: &str, value: &str| assert!(std::process::Command::new("resolvectl").args([what, &name, value]).status().unwrap().success(), "resolvectl {what} {name} {value}");
     let of_interface = || resolvers::list().unwrap().into_iter().find(|resolvers| resolvers.link == Some(index));
+    // systemd-resolved before version 240 has no default route of its own for an interface:
+    // one takes the names under nobody's domains unless it keeps a domain for its names alone.
+    let routed = !printed("resolvectl", &["default-route", &name]).contains("Unknown operation");
     let before = std::fs::read(FILE).ok();
     std::fs::write(FILE, "nameserver 127.0.0.53\n").unwrap();
 
@@ -2009,24 +2015,30 @@ fn the_resolvers_systemd_resolved_keeps_are_listed_with_their_domains() {
 
     // An interface that takes the names under nobody's domains has the root behind its own.
     tell("domain", "one.example");
-    tell("default-route", "yes");
+    if routed {
+        tell("default-route", "yes");
+    }
     told("the interface that takes the other names", Resolvers::new(Some(index), &servers).search(&["one.example"]).domains(&["one.example", "."]));
 
-    // An interface that is asked no name has no resolvers to list.
+    // Without domains of its own it is asked every name, and once it takes the other names no
+    // longer, no name at all: it has no resolvers to list then.
     tell("domain", "");
-    tell("default-route", "no");
-    await_change(&mut watcher, "the interface that is asked no name", |change| match change {
-        Change::Removed(old) if old.link == Some(index) && old.domains.is_empty() => Some(()),
-        _ => None,
-    });
-    assert_eq!(of_interface(), None);
+    told("the interface without domains", Resolvers::new(Some(index), &servers));
+    if routed {
+        tell("default-route", "no");
+        await_change(&mut watcher, "the interface that is asked no name", |change| match change {
+            Change::Removed(old) if old == Resolvers::new(Some(index), &servers) => Some(()),
+            _ => None,
+        });
+        assert_eq!(of_interface(), None);
+    }
 
     // Resolvers for every name keep the root, and nobody else is asked the names under no
     // domain while they are there.
     kept.remove().unwrap();
     let every = resolvers::set(Some(index), &Setting::new(&servers[..1])).unwrap();
     await_change(&mut watcher, "the resolvers for every name", |change| match change {
-        Change::Added(new) if new == Resolvers::new(Some(index), &servers[..1]) => Some(()),
+        Change::Added(new) | Change::Changed { new, .. } if new == Resolvers::new(Some(index), &servers[..1]) => Some(()),
         _ => None,
     });
     let listed = resolvers::list().unwrap();

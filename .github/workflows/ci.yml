@@ -115,6 +115,11 @@ jobs:
         run: limactl start --plain --name=default --cpus=4 --memory=4 --tty=false template://${{ matrix.guest }}
       - name: Copy the tests
         run: tar -cf - scripts/ci/root.sh -C target ci | ssh lima-default 'mkdir hostnet && tar -xf - -C hostnet'
+      # Fedora runs another message bus than the one the tests start beside a systemd-resolved
+      # of their own, and comes without that one.
+      - name: The message bus of the tests
+        if: startsWith(matrix.guest, 'fedora')
+        run: ssh lima-default 'sudo dnf install -y dbus-daemon'
       - name: Unit tests and tests on the machine's settings
         run: |
           ssh lima-default '
