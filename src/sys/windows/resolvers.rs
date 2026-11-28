@@ -285,11 +285,13 @@ impl Source for RegistrySource {
 }
 
 /// The waits on the events of the keys, which end before the source goes: nothing tells the
-/// worker of a source that is gone.
+/// worker of a source that is gone. The keys and their events stay open until the waits have
+/// ended, also where the source went first, as one does whose reading failed.
 struct Watch {
     waits: Vec<HANDLE>,
-    /// Dropped after the waits have ended: the field comes last.
+    /// Dropped after the waits have ended, as the fields below are.
     _registration: Registration,
+    _keys: Arc<Vec<Watched>>,
 }
 
 // SAFETY: waits may be ended from any thread.
@@ -326,11 +328,12 @@ pub(crate) fn watch() -> Result<Watcher<Resolvers>> {
         keys.push(Watched { key, event });
     }
     let keys = Arc::new(keys);
-    let mut watch = Watch { waits: Vec::new(), _registration: worker::register(RegistrySource { shared: shared.clone(), keys: keys.clone() })? };
+    let registration = worker::register(RegistrySource { shared: shared.clone(), keys: keys.clone() })?;
+    let mut watch = Watch { waits: Vec::new(), _registration: registration, _keys: keys.clone() };
     for key in keys.iter() {
         let mut wait: HANDLE = std::ptr::null_mut();
         // SAFETY: the callback takes a number for its context, and the event stays open for
-        // as long as the source that holds the keys.
+        // as long as the wait.
         if unsafe { RegisterWaitForSingleObject(&mut wait, key.event, Some(signalled), watch._registration.id() as usize as *const c_void, INFINITE, WT_EXECUTEINWAITTHREAD) } == 0 {
             return Err(Error::last_os_error());
         }
