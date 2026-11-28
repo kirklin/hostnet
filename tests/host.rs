@@ -439,6 +439,28 @@ fn a_socket_nobody_has_has_no_owner() {
     assert_eq!(hostnet::owner(Protocol::Tcp, listener.local_addr().unwrap(), "127.0.0.1:9".parse().unwrap()).unwrap(), None);
 }
 
+/// A connection that was closed and waits out its time is the kernel's, of no process.
+#[test]
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn a_closed_connection_has_no_owner() {
+    use std::io::Read;
+    use std::net::Shutdown;
+
+    for address in ["127.0.0.1:0", "[::1]:0"] {
+        let listener = TcpListener::bind(address).unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (mut server, _) = listener.accept().unwrap();
+        let (local, remote) = (client.local_addr().unwrap(), client.peer_addr().unwrap());
+        // The client closes first, and waits out its time once the server has closed too.
+        client.shutdown(Shutdown::Write).unwrap();
+        assert_eq!(server.read(&mut [0u8; 1]).unwrap(), 0);
+        drop(server);
+        assert_eq!(client.read(&mut [0u8; 1]).unwrap(), 0);
+        drop(client);
+        assert_eq!(hostnet::owner(Protocol::Tcp, local, remote).unwrap(), None);
+    }
+}
+
 #[test]
 fn a_socket_tells_its_family() {
     assert_eq!(socket::family(&UdpSocket::bind("127.0.0.1:0").unwrap()).unwrap(), Family::V4);

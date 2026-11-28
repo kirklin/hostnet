@@ -90,6 +90,10 @@ fn socket(protocol: Protocol, local: SocketAddr, remote: SocketAddr) -> io::Resu
         {
             Ok(None)
         }
+        // A connection that was closed and waits out its time, and one that has not been
+        // accepted yet, are no socket of any process: the kernel names the inode 0 for them,
+        // and the user 0.
+        NetlinkPayload::InnerMessage(SockDiagMessage::InetResponse(response)) if response.header.inode == 0 => Ok(None),
         NetlinkPayload::InnerMessage(SockDiagMessage::InetResponse(response)) => Ok(Some((response.header.uid, response.header.inode))),
         NetlinkPayload::Error(error) => match error.to_io() {
             // What the kernel answers when it has no such socket.
