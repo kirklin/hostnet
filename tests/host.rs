@@ -2038,6 +2038,12 @@ fn the_resolvers_systemd_resolved_keeps_are_listed_with_their_domains() {
     let (index, name) = (device.index(), device.name().unwrap());
     let servers = [ip("192.0.2.53"), ip("2001:db8::53")];
     let tell = |what: &str, value: &str| assert!(std::process::Command::new("resolvectl").args([what, &name, value]).status().unwrap().success(), "resolvectl {what} {name} {value}");
+    // The tool of systemd-resolved before version 240 takes no empty list of domains: the
+    // interface is given one over the bus.
+    let unnamed = || {
+        let asked = ["call", "org.freedesktop.resolve1", "/org/freedesktop/resolve1", "org.freedesktop.resolve1.Manager", "SetLinkDomains", "ia(sb)", &index.to_string(), "0"];
+        assert!(std::process::Command::new("busctl").args(asked).status().unwrap().success(), "busctl {asked:?}");
+    };
     let of_interface = || resolvers::list().unwrap().into_iter().find(|resolvers| resolvers.link == Some(index));
     // systemd-resolved before version 240 has no default route of its own for an interface:
     // one takes the names under nobody's domains unless it keeps a domain for its names alone.
@@ -2071,7 +2077,7 @@ fn the_resolvers_systemd_resolved_keeps_are_listed_with_their_domains() {
 
     // Without domains of its own it is asked every name, and once it takes the other names no
     // longer, no name at all: it has no resolvers to list then.
-    tell("domain", "");
+    unnamed();
     told("the interface without domains", Resolvers::new(Some(index), &servers));
     if routed {
         tell("default-route", "no");
