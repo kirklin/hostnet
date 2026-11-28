@@ -112,23 +112,27 @@ fn scope(address: SocketAddr) -> u32 {
     }
 }
 
-/// A process of `uid` that has a descriptor for the socket with this inode.
+/// A process that has a descriptor for the socket with this inode. The socket is of the user
+/// that made it, and most often the process that has it runs as that user: those processes
+/// are looked at first. A process that made it and became another user since, or that was
+/// handed it by a process of another user, runs as someone else.
 fn process(uid: u32, inode: u32) -> Option<u32> {
     let socket = PathBuf::from(format!("socket:[{inode}]"));
+    // A process that ended meanwhile, or one whose descriptors this one may not see, has
+    // nothing to read.
+    let has = |pid: u32| {
+        fs::read_dir(format!("/proc/{pid}/fd")).is_ok_and(|descriptors| descriptors.flatten().any(|descriptor| fs::read_link(descriptor.path()).is_ok_and(|target| target == socket)))
+    };
+    let mut others = Vec::new();
     for entry in fs::read_dir("/proc").ok()?.flatten() {
         let Some(pid) = entry.file_name().to_str().and_then(|name| name.parse::<u32>().ok()) else {
             continue;
         };
-        // A process that ended meanwhile, or one of another user, has nothing to read.
-        if entry.metadata().is_ok_and(|metadata| metadata.uid() != uid) {
-            continue;
-        }
-        let Ok(descriptors) = fs::read_dir(entry.path().join("fd")) else {
-            continue;
-        };
-        if descriptors.flatten().any(|descriptor| fs::read_link(descriptor.path()).is_ok_and(|target| target == socket)) {
+        if !entry.metadata().is_ok_and(|metadata| metadata.uid() == uid) {
+            others.push(pid);
+        } else if has(pid) {
             return Some(pid);
         }
     }
-    None
+    others.into_iter().find(|pid| has(*pid))
 }

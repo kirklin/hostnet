@@ -461,6 +461,40 @@ fn a_closed_connection_has_no_owner() {
     }
 }
 
+/// A socket that a process of one user made and a process of another user has is found
+/// with the process that has it.
+#[test]
+#[ignore = "runs a program as another user"]
+#[cfg(target_os = "linux")]
+fn a_socket_handed_to_another_user_is_found() {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::process::CommandExt;
+
+    let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let local = socket.local_addr().unwrap();
+    let fd = socket.as_raw_fd();
+    let mut command = std::process::Command::new("sleep");
+    command.arg("60").uid(65534).gid(65534);
+    // The child keeps the socket as a descriptor that outlives the program it runs: a copy has
+    // none of the flags of the original, which closes with the program.
+    // SAFETY: the closure makes plain calls on descriptors, which may come between the
+    // child's start and the program it runs.
+    unsafe {
+        command.pre_exec(move || {
+            let kept = if fd == 3 { libc::fcntl(fd, libc::F_SETFD, 0) } else { libc::dup2(fd, 3) };
+            if kept < 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
+        });
+    }
+    let mut child = command.spawn().unwrap();
+    drop(socket);
+    let owner = hostnet::owner(Protocol::Udp, local, "127.0.0.1:9".parse().unwrap()).unwrap();
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let owner = owner.expect("an owner of the socket");
+    // SAFETY: the call takes nothing and cannot fail.
+    assert_eq!((owner.pid, owner.uid), (Some(child.id()), Some(unsafe { libc::getuid() })), "{owner:?}");
+}
+
 #[test]
 fn a_socket_tells_its_family() {
     assert_eq!(socket::family(&UdpSocket::bind("127.0.0.1:0").unwrap()).unwrap(), Family::V4);
