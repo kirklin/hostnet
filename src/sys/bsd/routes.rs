@@ -102,15 +102,12 @@ fn send(kind: u8, route: &Route, best: bool) -> io::Result<Option<Route>> {
 }
 
 /// The route the system has to exactly the destinations of `route` in its table, if it has
-/// one. A system asked for destinations it has no route to answers with a route to more of
-/// them, as macOS answers with the default route: that one is no route to these.
+/// one. The tables are listed: a system asked about the destinations answers with the route
+/// it would take to them, which may be one to more of them, as macOS answers with the default
+/// route, or one it made for a single destination while that was used, as macOS makes one of
+/// an interface for an address that was looked up. Neither is a route to these.
 fn there(route: &Route) -> io::Result<Option<Route>> {
-    let place = Route::new(route.destination).table(route.table);
-    let there = match send(RTM_GET, &place, false) {
-        Err(error) if error.raw_os_error() == Some(libc::ESRCH) => return Ok(None),
-        there => there.map_err(named)?.ok_or_else(|| io::Error::other("the system did not tell the route"))?,
-    };
-    Ok(Some(there).filter(|there| there.destination == place.destination && there.table == place.table))
+    Ok(list()?.into_iter().find(|there| there.destination == route.destination && there.table == route.table))
 }
 
 /// The system's ways of saying that a route is there already or is not there, as the kinds
