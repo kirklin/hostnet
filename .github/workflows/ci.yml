@@ -265,13 +265,15 @@ jobs:
               ;;
           esac
       # FreeBSD's devd starts a DHCP client on every interface that appears, those of the tests
-      # among them: the client changes the routes and the resolvers under the tests.
+      # among them: the client changes the routes and the resolvers under the tests. The image
+      # of FreeBSD 14.5 fails to write the resolvers its DHCP client was given while it boots,
+      # and keeps the one it was installed with until it is told to write them again.
       - name: System
         shell: cpa.sh {0} --sync-files none
         run: |
           . "$HOME/environment"
           uname -a && rustc --version
-          if [ "$(uname -s)" = FreeBSD ]; then sudo service devd onestop; fi
+          if [ "$(uname -s)" = FreeBSD ]; then sudo resolvconf -u && sudo service devd onestop; fi
       - name: Unit tests
         shell: cpa.sh {0} --sync-files none
         run: |
