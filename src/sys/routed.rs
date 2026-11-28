@@ -177,16 +177,19 @@ impl Installed {
         Ok(Some(Box::new(self.hosts.keep(destination)?)))
     }
 
+    /// Removes everything that was installed, also after something failed to go, and returns
+    /// the first failure. The file that keeps what was installed goes only with all of it: the
+    /// next installation with the file removes what is left.
     pub fn remove(self) -> io::Result<()> {
-        for route in &self.routes {
-            gone(routes::remove(route))?;
-        }
+        #[cfg_attr(not(any(target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "illumos")), expect(unused_mut))]
+        let mut removed: Vec<io::Result<()>> = self.routes.iter().map(|route| gone(routes::remove(route))).collect();
         #[cfg(any(target_os = "freebsd", target_os = "openbsd"))]
-        self.bypass.remove()?;
+        removed.push(self.bypass.remove());
         #[cfg(target_os = "netbsd")]
-        self.hosts.remove()?;
+        removed.push(self.hosts.remove());
         #[cfg(target_os = "illumos")]
-        self.twins.remove()?;
+        removed.push(self.twins.remove());
+        removed.into_iter().collect::<io::Result<()>>()?;
         self.state.as_deref().map_or(Ok(()), state::remove)
     }
 }

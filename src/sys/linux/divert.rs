@@ -140,11 +140,15 @@ impl Installed {
         Ok(Installed { plan, registration, redirect, state: builder.state })
     }
 
+    /// Removes everything that was installed, also after something failed to go, and returns
+    /// the first failure. The file that keeps what was installed goes only with all of it: the
+    /// next installation with the file removes what is left.
     pub fn remove(self) -> io::Result<()> {
         // Nothing puts the rules back once the keeper is gone.
         drop(self.registration);
-        self.redirect.map_or(Ok(()), Redirect::remove)?;
-        clear(self.plan.options.table, self.plan.options.priority)?;
+        let redirected = self.redirect.map_or(Ok(()), Redirect::remove);
+        let cleared = clear(self.plan.options.table, self.plan.options.priority);
+        redirected.and(cleared)?;
         self.state.as_deref().map_or(Ok(()), state::remove)
     }
 }
@@ -154,15 +158,15 @@ fn ours(rule: &Rule, priority: u32) -> bool {
     rule.origin == ORIGIN && (priority..priority + SPAN).contains(&rule.priority)
 }
 
-/// Removes every rule and every route an installation with these numbers made.
+/// Removes every rule and every route an installation with these numbers made, also after one
+/// failed to go, and returns the first failure.
 fn clear(table: u32, priority: u32) -> io::Result<()> {
-    for rule in rules::list()?.iter().filter(|rule| ours(rule, priority)) {
-        gone(rules::remove(rule))?;
+    let mut removed: Vec<io::Result<()>> = rules::list()?.iter().filter(|rule| ours(rule, priority)).map(|rule| gone(rules::remove(rule))).collect();
+    match routes::list() {
+        Ok(listed) => removed.extend(listed.iter().filter(|route| route.table == table && route.origin == Origin::Other(ORIGIN)).map(|route| gone(routes::remove(route)))),
+        Err(error) => removed.push(Err(error)),
     }
-    for route in routes::list()?.iter().filter(|route| route.table == table && route.origin == Origin::Other(ORIGIN)) {
-        gone(routes::remove(route))?;
-    }
-    Ok(())
+    removed.into_iter().collect()
 }
 
 /// A thing that is no longer there needs no removing.
