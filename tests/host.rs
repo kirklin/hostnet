@@ -558,7 +558,11 @@ fn the_class_of_service_is_in_the_packets() {
         let neighbor: SocketAddr = neighbor.parse().unwrap();
         let socket = udp(neighbor);
         socket.connect(neighbor).unwrap();
-        socket::set_dscp(&socket, class).unwrap();
+        match socket::set_dscp(&socket, class) {
+            // A Windows before Windows 11 25H2 marks no packets of IPv6.
+            Err(error) if neighbor.is_ipv6() && error.kind() == io::ErrorKind::Unsupported => continue,
+            set => set.unwrap(),
+        }
         // The same socket is marked anew.
         socket::set_dscp(&socket, class).unwrap();
         socket.send(b"hostnet").unwrap();

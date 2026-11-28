@@ -85,11 +85,14 @@ pub(crate) fn set_dscp(socket: &impl AsSocket, dscp: u8) -> io::Result<()> {
     /// The flow each socket joined, by the number of the socket.
     static JOINED: Mutex<BTreeMap<usize, u32>> = Mutex::new(BTreeMap::new());
 
-    // A socket of IPv6 has an option for the field of its packets, which the flows leave
-    // as it is; a Windows that has no such option yet marks by the flow alone.
+    // A flow marks the packets of IPv4 alone. Those of IPv6 are marked by an option of the
+    // socket for their field, which the flows leave as it is, and which a Windows before
+    // Windows 11 25H2 does not have, as Windows Server 2022 and 2025 do not.
     if family(socket)? == Family::V6 {
         match set(socket, IPPROTO_IPV6, windows_sys::Win32::Networking::WinSock::IPV6_TCLASS, u32::from(dscp) << 2) {
-            Err(error) if matches!(error.raw_os_error(), Some(10042 | 10022)) => {}
+            Err(error) if matches!(error.raw_os_error(), Some(10042 | 10022)) => {
+                return Err(io::Error::new(io::ErrorKind::Unsupported, "this Windows marks no packets of IPv6"));
+            }
             Err(error) => return Err(error),
             Ok(()) => {}
         }

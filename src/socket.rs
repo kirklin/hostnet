@@ -216,7 +216,9 @@ pub fn connect_with(socket: &impl Handle, to: std::net::SocketAddr, first: &[u8]
 /// bits of the differentiated services field.
 ///
 /// Windows marks the packets of a flow, which a socket joins once it is connected, and only
-/// for a program that is allowed to change the settings of the network.
+/// for a program that is allowed to change the settings of the network. It marks the packets
+/// of IPv6 from Windows 11 25H2 on; before, as on Windows Server 2022 and 2025, a socket of
+/// IPv6 says [`io::ErrorKind::Unsupported`].
 pub fn set_dscp(socket: &impl Handle, dscp: u8) -> io::Result<()> {
     if dscp > 63 {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "a class of service has six bits"));
