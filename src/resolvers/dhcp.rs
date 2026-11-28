@@ -4,13 +4,13 @@
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr};
-#[cfg(not(any(target_os = "openbsd", target_os = "netbsd")))]
+#[cfg(not(any(target_os = "macos", target_os = "openbsd", target_os = "netbsd")))]
 use std::net::{SocketAddrV4, UdpSocket};
 use std::time::{Duration, Instant};
 
 use dhcproto::v4::{DhcpOption, Flags, Message, MessageType, Opcode, OptionCode};
 use dhcproto::{Decodable, Decoder, Encodable, Encoder};
-#[cfg(not(any(target_os = "openbsd", target_os = "netbsd")))]
+#[cfg(not(any(target_os = "macos", target_os = "openbsd", target_os = "netbsd")))]
 use socket2::{Domain, Protocol, Socket, Type};
 
 use super::Resolvers;
@@ -22,9 +22,6 @@ const SERVER: u16 = 67;
 
 /// How long an answer is waited for before the question is sent again.
 const AGAIN: Duration = Duration::from_secs(1);
-/// How long a port that another program holds for itself is waited for before it is tried
-/// again.
-const BUSY: Duration = Duration::from_millis(50);
 
 /// The question of a client that looks for servers, from the interface with this hardware
 /// address. Servers answer it to everyone, so that a client without an address hears them.
@@ -70,7 +67,7 @@ fn handed(message: &Message, link: u32) -> Resolvers {
 
 /// Where the question is sent so that it leaves through `link`: to everyone, from a socket
 /// bound to the interface.
-#[cfg(not(any(target_os = "freebsd", target_os = "netbsd", target_os = "openbsd")))]
+#[cfg(not(any(target_os = "freebsd", target_os = "macos", target_os = "netbsd", target_os = "openbsd")))]
 fn everyone(socket: &Socket, link: &Link) -> io::Result<Ipv4Addr> {
     crate::socket::bind_link(socket, link.index)?;
     Ok(Ipv4Addr::BROADCAST)
@@ -108,13 +105,13 @@ fn everyone(socket: &Socket, link: &Link) -> io::Result<Ipv4Addr> {
 
 /// What the question leaves through and the offers come back through: a socket on the port
 /// of DHCP clients.
-#[cfg(not(any(target_os = "openbsd", target_os = "netbsd")))]
+#[cfg(not(any(target_os = "macos", target_os = "openbsd", target_os = "netbsd")))]
 struct Port {
     socket: UdpSocket,
     server: SocketAddrV4,
 }
 
-#[cfg(not(any(target_os = "openbsd", target_os = "netbsd")))]
+#[cfg(not(any(target_os = "macos", target_os = "openbsd", target_os = "netbsd")))]
 impl Port {
     fn open(link: &Link) -> io::Result<Port> {
         let socket = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
@@ -148,7 +145,7 @@ impl Port {
 
 /// The frame that carries `datagram` from the port of DHCP clients to the servers of
 /// everyone on the link, from the interface with this hardware address and this address.
-#[cfg(any(target_os = "openbsd", target_os = "netbsd", test))]
+#[cfg(any(target_os = "macos", target_os = "openbsd", target_os = "netbsd", test))]
 fn frame(hardware_address: [u8; 6], own: Ipv4Addr, datagram: &[u8]) -> io::Result<Vec<u8>> {
     let builder = etherparse::PacketBuilder::ethernet2(hardware_address, [0xff; 6]).ipv4(own.octets(), Ipv4Addr::BROADCAST.octets(), 64).udp(CLIENT, SERVER);
     let mut frame = Vec::with_capacity(builder.size(datagram.len()));
@@ -160,7 +157,7 @@ fn frame(hardware_address: [u8; 6], own: Ipv4Addr, datagram: &[u8]) -> io::Resul
 /// comes behind a header that tells, after the time of capture, how much of the frame was
 /// captured, how long the frame was on the link, and how long the header itself is; the
 /// next header begins at a multiple of some number of bytes.
-#[cfg(any(target_os = "openbsd", target_os = "netbsd", test))]
+#[cfg(any(target_os = "macos", target_os = "openbsd", target_os = "netbsd", test))]
 #[derive(Clone, Copy)]
 struct Records {
     /// Where a header tells the captured length, which the time of capture comes before.
@@ -168,21 +165,22 @@ struct Records {
     alignment: usize,
 }
 
-/// OpenBSD tells the time in two numbers of 32 bits.
-#[cfg(any(target_os = "openbsd", test))]
-const OPENBSD: Records = Records { captured: 8, alignment: 4 };
+/// macOS and OpenBSD tell the time in two numbers of 32 bits, and begin a header at a
+/// multiple of four bytes.
+#[cfg(any(target_os = "macos", target_os = "openbsd", test))]
+const THIRTY_TWO: Records = Records { captured: 8, alignment: 4 };
 /// NetBSD tells the time in two numbers as long as the machine's words.
 #[cfg(any(target_os = "netbsd", test))]
 const NETBSD: Records = Records { captured: 2 * size_of::<usize>(), alignment: size_of::<usize>() };
 
-#[cfg(target_os = "openbsd")]
-const RECORDS: Records = OPENBSD;
+#[cfg(any(target_os = "macos", target_os = "openbsd"))]
+const RECORDS: Records = THIRTY_TWO;
 #[cfg(target_os = "netbsd")]
 const RECORDS: Records = NETBSD;
 
 /// The datagrams for the port of DHCP clients among the frames a packet filter device
 /// handed out in one read.
-#[cfg(any(target_os = "openbsd", target_os = "netbsd", test))]
+#[cfg(any(target_os = "macos", target_os = "openbsd", target_os = "netbsd", test))]
 fn datagrams(layout: Records, mut records: &[u8]) -> Vec<&[u8]> {
     let mut found = Vec::new();
     let (captured, header) = (layout.captured, layout.captured + 8);
@@ -206,14 +204,15 @@ fn datagrams(layout: Records, mut records: &[u8]) -> Vec<&[u8]> {
     found
 }
 
-/// What the question leaves through and the offers come back through on OpenBSD and NetBSD:
-/// the packet filter device of the interface, which sends and hands out whole frames.
+/// What the question leaves through and the offers come back through on macOS, OpenBSD and
+/// NetBSD: the packet filter device of the interface, which sends and hands out whole frames.
 /// OpenBSD takes a datagram to everyone from a frame to everyone alone, where servers may
 /// send it in a frame to the one interface, and its own DHCP client has the port on the
 /// interface's address. NetBSD sends what a socket addresses to everyone to all hosts of the
 /// interface's network instead, which not every server answers, and its DHCP client shares
-/// the port of DHCP clients with nobody.
-#[cfg(any(target_os = "openbsd", target_os = "netbsd"))]
+/// the port of DHCP clients with nobody; neither does the one of macOS, which may hold the
+/// port for as long as it runs.
+#[cfg(any(target_os = "macos", target_os = "openbsd", target_os = "netbsd"))]
 struct Port {
     device: std::os::fd::OwnedFd,
     hardware_address: [u8; 6],
@@ -222,17 +221,41 @@ struct Port {
     records: Vec<u8>,
 }
 
-#[cfg(any(target_os = "openbsd", target_os = "netbsd"))]
+/// A packet filter device of its own. OpenBSD and NetBSD hand out a new one at each opening of
+/// the same name; macOS has one name for each, which one process opens at a time: the names
+/// are tried in their order while each is taken.
+#[cfg(any(target_os = "macos", target_os = "openbsd", target_os = "netbsd"))]
+fn device() -> io::Result<std::os::fd::OwnedFd> {
+    use std::os::fd::{FromRawFd, OwnedFd};
+
+    let open = |path: &std::ffi::CStr| {
+        // SAFETY: the path ends with a NUL; the descriptor is owned right away.
+        let fd = unsafe { libc::open(path.as_ptr(), libc::O_RDWR | libc::O_CLOEXEC) };
+        // SAFETY: `fd` is new and owned by nobody else.
+        if fd < 0 { Err(io::Error::last_os_error()) } else { Ok(unsafe { OwnedFd::from_raw_fd(fd) }) }
+    };
+    #[cfg(target_os = "macos")]
+    for number in 0.. {
+        let path = std::ffi::CString::new(format!("/dev/bpf{number}")).expect("a path without a NUL");
+        match open(&path) {
+            Err(error) if error.raw_os_error() == Some(libc::EBUSY) => {}
+            opened => return opened,
+        }
+    }
+    open(c"/dev/bpf")
+}
+
+#[cfg(any(target_os = "macos", target_os = "openbsd", target_os = "netbsd"))]
 impl Port {
     fn open(link: &Link) -> io::Result<Port> {
-        use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+        use std::os::fd::AsRawFd;
 
         /// The requests of the device: how much it hands out at once, the interface it is
         /// for, and that it hands out a frame as soon as it has one. The request that names
         /// the interface is as long as what names an interface, which NetBSD gives room for
         /// any address.
         const BIOCGBLEN: libc::c_ulong = 0x4004_4266;
-        #[cfg(target_os = "openbsd")]
+        #[cfg(any(target_os = "macos", target_os = "openbsd"))]
         const BIOCSETIF: libc::c_ulong = 0x8020_426c;
         #[cfg(target_os = "netbsd")]
         const BIOCSETIF: libc::c_ulong = 0x8090_426c;
@@ -240,13 +263,7 @@ impl Port {
 
         let hardware_address: [u8; 6] =
             link.hardware_address.as_slice().try_into().map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "the interface has no Ethernet address to send frames from"))?;
-        // SAFETY: the path ends with a NUL; the descriptor is owned right away.
-        let fd = unsafe { libc::open(c"/dev/bpf".as_ptr(), libc::O_RDWR | libc::O_CLOEXEC) };
-        if fd < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: `fd` is new and owned by nobody else.
-        let device = unsafe { OwnedFd::from_raw_fd(fd) };
+        let device = device()?;
         // The request that names the interface takes the name in its first 16 bytes.
         let mut named = [0u8; 144];
         let name = link.name.as_bytes();
@@ -311,18 +328,11 @@ pub(super) fn ask(link: u32, timeout: Duration) -> io::Result<Resolvers> {
     if link.hardware_address.is_empty() || link.hardware_address.len() > 16 {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "the interface has no hardware address for a DHCP server to know it by"));
     }
-    let end = Instant::now() + timeout;
-    let mut port = loop {
-        match Port::open(&link) {
-            // The DHCP client of the system takes the port for itself a moment while it renews
-            // its lease, as the one of macOS does.
-            Err(error) if error.kind() == io::ErrorKind::AddrInUse && Instant::now() < end => std::thread::sleep(BUSY),
-            opened => break opened?,
-        }
-    };
+    let mut port = Port::open(&link)?;
     let question = question(&link.hardware_address);
     let mut bytes = Vec::new();
     question.encode(&mut Encoder::new(&mut bytes)).map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error.to_string()))?;
+    let end = Instant::now() + timeout;
     let mut next = Instant::now();
     loop {
         let now = Instant::now();
@@ -415,7 +425,7 @@ mod tests {
     #[test]
     fn datagrams_are_sent_and_found_in_frames() {
         let own = [0x02, 0, 0, 0x12, 0x34, 0x56];
-        for layout in [OPENBSD, NETBSD] {
+        for layout in [THIRTY_TWO, NETBSD] {
             let asked = frame(own, Ipv4Addr::new(192, 0, 2, 7), b"a question").unwrap();
             // The question itself goes to the port of servers, and is none for a client.
             assert_eq!(asked[..6], [0xff; 6]);
