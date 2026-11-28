@@ -322,6 +322,9 @@ impl Builder {
     }
 
     /// Installs everything, after removing what an earlier installation left behind.
+    ///
+    /// Linux before 4.17 keeps no origin of a rule, by which an installation finds its own
+    /// rules again: there, it fails with [`io::ErrorKind::Unsupported`].
     pub fn install(self) -> io::Result<Divert> {
         #[cfg(not(any(target_os = "freebsd", target_os = "openbsd", target_os = "netbsd")))]
         let link = self.link;

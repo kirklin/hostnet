@@ -148,8 +148,17 @@ fn message(rule: &Rule) -> RuleMessage {
     message
 }
 
+/// A kernel keeps a rule without the conditions it does not know, as Linux before 4.17 does
+/// with the protocol, the ports and the origin: the rule it kept would match more packets
+/// than the one that was asked for. Such a rule is taken away again, by a removal whose same
+/// conditions the kernel passes over as well.
 pub(crate) fn add(rule: &Rule) -> io::Result<()> {
-    Netlink::new()?.request(RouteNetlinkMessage::NewRule(message(rule)), NLM_F_CREATE | NLM_F_EXCL).map(drop)
+    Netlink::new()?.request(RouteNetlinkMessage::NewRule(message(rule)), NLM_F_CREATE | NLM_F_EXCL)?;
+    if list()?.contains(rule) {
+        return Ok(());
+    }
+    remove(rule)?;
+    Err(io::Error::new(io::ErrorKind::Unsupported, "this kernel keeps the rule without some of its conditions"))
 }
 
 pub(crate) fn remove(rule: &Rule) -> io::Result<()> {

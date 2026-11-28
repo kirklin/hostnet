@@ -26,6 +26,39 @@ const LINUX: bool = cfg!(any(target_os = "linux", target_os = "android"));
 /// is enabled and disabled as a device.
 const DOWN: bool = cfg!(not(windows));
 
+/// The version of the kernel of Linux or Android, as its first two numbers.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn kernel() -> (u32, u32) {
+    // SAFETY: the structure is plain data, which the call fills.
+    let mut named: libc::utsname = unsafe { std::mem::zeroed() };
+    // SAFETY: the structure is writable.
+    assert_eq!(unsafe { libc::uname(&mut named) }, 0);
+    // SAFETY: the call ends the release with a NUL.
+    let release = unsafe { std::ffi::CStr::from_ptr(named.release.as_ptr()) }.to_string_lossy().into_owned();
+    let mut numbers = release.split(|character: char| !character.is_ascii_digit()).map(|number| number.parse::<u32>().unwrap_or(0));
+    (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0))
+}
+
+/// Whether the kernel keeps every condition of a rule: Linux before 4.17 knows neither the
+/// protocol, nor the ports, nor the origin of one.
+fn rules_whole() -> bool {
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    return kernel() >= (4, 17);
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    true
+}
+
+/// What `builder` installs. A Linux whose rules come without their origin refuses every
+/// installation, which is checked there in its place.
+fn installed(builder: hostnet::DivertBuilder) -> Option<Divert> {
+    if rules_whole() {
+        return Some(builder.install().unwrap());
+    }
+    let refused = builder.install().err().expect("a refusal by a kernel that keeps no origin of a rule");
+    assert_eq!(refused.kind(), io::ErrorKind::Unsupported, "{refused}");
+    None
+}
+
 /// A TUN device with an IPv4 and an IPv6 address, named per test where the system takes names.
 fn tun(name: &str, v4: &str, v6: &str) -> xtun::Device<xtun::Ip> {
     let builder = Tun::builder().address(net(v4)).address(net(v6));
@@ -881,7 +914,7 @@ fn traffic_to_chosen_destinations_goes_into_the_interface() {
             .exclude(&[net("203.0.113.16/28"), net("2001:db8:41::/48")])
             .state(&state)
     };
-    let divert = builder().install().unwrap();
+    let Some(divert) = installed(builder()) else { return };
     assert!(state.exists());
     for (inside, excluded) in [("203.0.113.9", "203.0.113.17"), ("2001:db8:40::9", "2001:db8:41::9")] {
         assert_eq!(routes::lookup(ip(inside)).unwrap().link, Some(index));
@@ -1034,7 +1067,7 @@ fn what_is_set_apart_is_bound_to_the_interface_it_left_through() {
     for (taken, near, inside, outside) in [("203.0.113.0/24", "203.0.113.0/25", "203.0.113.9", "203.0.113.200"), ("2001:db8:113::/48", "2001:db8:113::/49", "2001:db8:113::9", "2001:db8:113:8000::9")] {
         // A route to some of the destinations that is ahead of those into the interface.
         routes::add(&Route::new(net(near)).link(before.index())).unwrap();
-        let divert = Divert::builder(device.index()).include(&[net(taken)]).install().unwrap();
+        let Some(divert) = installed(Divert::builder(device.index()).include(&[net(taken)])) else { return };
         assert_eq!(routes::lookup(ip(outside)).unwrap().link, Some(device.index()));
 
         let target = SocketAddr::new(ip(inside), 4301);
@@ -1339,7 +1372,14 @@ mod policy {
             Rule::new(Family::V4, 29_705, Action::Nop),
             Rule::new(Family::V6, 29_706, Action::Prohibit).to(net("2001:db8:1::/48")),
         ];
-        let all: Vec<&Rule> = [&plain, &full].into_iter().chain(&others).collect();
+        // A kernel that does not know a condition refuses the rule that names it, and keeps
+        // nothing of it.
+        let known = |rule: &&Rule| rules_whole() || (rule.origin == 0 && rule.protocol.is_none() && rule.source_ports.is_none() && rule.destination_ports.is_none());
+        let (all, unknown): (Vec<&Rule>, Vec<&Rule>) = [&plain, &full].into_iter().chain(&others).partition(known);
+        for rule in &unknown {
+            let refused = rules::add(rule).unwrap_err();
+            assert_eq!(refused.kind(), io::ErrorKind::Unsupported, "{refused}");
+        }
         // A target has to be there before the rule that goes on with it.
         for rule in all.iter().rev() {
             rules::add(rule).unwrap();
@@ -1348,14 +1388,14 @@ mod policy {
         for rule in &all {
             assert!(listed.contains(rule), "{rule:#?} is not among {listed:#?}");
         }
-        let again = rules::add(&plain).unwrap_err();
+        let again = rules::add(all[0]).unwrap_err();
         assert_eq!(again.kind(), io::ErrorKind::AlreadyExists, "{again}");
         for rule in &all {
             rules::remove(rule).unwrap();
         }
         let listed = rules::list().unwrap();
         assert!(!listed.iter().any(|rule| (29_700..=29_706).contains(&rule.priority)), "{listed:#?}");
-        let gone = rules::remove(&plain).unwrap_err();
+        let gone = rules::remove(all[0]).unwrap_err();
         assert_eq!(gone.kind(), io::ErrorKind::NotFound, "{gone}");
     }
 
@@ -1444,16 +1484,15 @@ mod policy {
         let index = device.index();
         let ([up4, up6], _uplink) = uplinks(index);
         let state = state_file("divert");
-        let divert = Divert::builder(index)
+        let builder = Divert::builder(index)
             .include(&[net("0.0.0.0/0"), net("::/0")])
             .exclude(&[net("203.0.113.128/25"), net("2001:db8:105::/48")])
             .mark(MARK, MASK)
             .exclude_users(&[29_797..=29_797])
             .table(DIVERT_TABLE)
             .priority(DIVERT_PRIORITY)
-            .state(&state)
-            .install()
-            .unwrap();
+            .state(&state);
+        let Some(divert) = installed(builder) else { return };
         assert!(state.exists());
 
         for (inside, excluded, own, up) in
@@ -1512,7 +1551,7 @@ mod policy {
         let builder = || {
             Divert::builder(index).include(&[net("0.0.0.0/0"), net("::/0")]).table(DIVERT_TABLE).priority(DIVERT_PRIORITY).state(&state)
         };
-        let divert = builder().install().unwrap();
+        let Some(divert) = installed(builder()) else { return };
         let rules = installed_rules();
         let routes = installed_routes();
         assert_eq!(routes.len(), 2, "{routes:?}");
@@ -1561,7 +1600,7 @@ mod policy {
         let index = device.index();
         let ([_, up6], _uplink) = uplinks(index);
         let builder = || Divert::builder(index).include(&[net("0.0.0.0/0")]).mark(MARK, MASK).table(DIVERT_TABLE).priority(DIVERT_PRIORITY);
-        let loose = builder().install().unwrap();
+        let Some(loose) = installed(builder()) else { return };
         assert_eq!(routes::lookup(ip("2001:db8:113::9")).unwrap().link, Some(up6));
         assert!(!installed_rules().iter().any(|rule| rule.family == Family::V6));
         loose.remove().unwrap();
@@ -1583,16 +1622,15 @@ mod policy {
         let input = tun("hostnet-input", "10.97.27.1/24", "fd97:27::1/64");
         let other = tun("hostnet-other", "10.97.28.1/24", "fd97:28::1/64");
         let ([up4, _], _uplink) = uplinks(index);
-        let divert = Divert::builder(index)
+        let builder = Divert::builder(index)
             .include(&[net("0.0.0.0/0")])
             .include_users(&[0..=0, 29_790..=29_795])
             .exclude_users(&[29_793..=29_793])
             .include_inputs(&[&input.name().unwrap()])
             .past_local_routes(&[53])
             .table(DIVERT_TABLE)
-            .priority(DIVERT_PRIORITY)
-            .install()
-            .unwrap();
+            .priority(DIVERT_PRIORITY);
+        let Some(divert) = installed(builder) else { return };
         let through = |lookup: Lookup| lookup.run().unwrap_or_else(|error| panic!("{lookup:?}: {error}")).link;
         let outside = ip("203.0.113.9");
         // A host that forwards nothing has no route for a packet that comes in to go on.
@@ -1644,7 +1682,7 @@ mod policy {
                 .priority(DIVERT_PRIORITY)
                 .state(&state)
         };
-        let divert = builder().install().unwrap();
+        let Some(divert) = installed(builder()) else { return };
         listener.set_nonblocking(true).unwrap();
         let handed = |to: &str| {
             let to: SocketAddr = to.parse().unwrap();

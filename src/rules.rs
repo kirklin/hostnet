@@ -216,7 +216,9 @@ pub fn list() -> io::Result<Vec<Rule>> {
     Ok(rules)
 }
 
-/// Adds a rule. Fails if the system has the same rule.
+/// Adds a rule. Fails if the system has the same rule, and with
+/// [`io::ErrorKind::Unsupported`] on a kernel that does not know one of its conditions, as
+/// Linux before 4.17 does not know the protocol, the ports and the origin of a rule.
 pub fn add(rule: &Rule) -> io::Result<()> {
     sys::rules::add(rule).map_err(|error| io::Error::new(error.kind(), format!("adding the rule of priority {}: {error}", rule.priority)))
 }
