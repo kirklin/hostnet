@@ -919,6 +919,30 @@ fn traffic_to_chosen_destinations_goes_into_the_interface() {
     assert!(!state.exists());
 }
 
+/// An installation that fails because the system has one of its routes already takes away
+/// the routes it added, and leaves that one to the system.
+#[test]
+#[ignore = "creates an interface and changes the routes"]
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+fn a_route_the_system_had_stays_when_an_installation_fails() {
+    let device = tun("hostnet-had", "10.97.43.1/24", "fd97:43::1/64");
+    let index = device.index();
+    let prefixes = [net("203.0.113.0/27"), net("203.0.113.64/27")];
+    // The routes an installation adds, in the order of their prefixes: the system has the
+    // second already when the next one adds them.
+    let divert = Divert::builder(index).include(&prefixes).install().unwrap();
+    let added: Vec<Route> = routes::list().unwrap().into_iter().filter(|route| route.link == Some(index) && prefixes.contains(&route.destination)).collect();
+    assert_eq!(added.len(), 2, "{added:#?}");
+    divert.remove().unwrap();
+    let had = added.iter().find(|route| route.destination == prefixes[1]).unwrap();
+    routes::add(had).unwrap();
+    let failed = Divert::builder(index).include(&prefixes).install().err().expect("an installation that fails");
+    assert_eq!(failed.kind(), io::ErrorKind::AlreadyExists, "{failed}");
+    assert_eq!(routes_to("203.0.113.0/27"), []);
+    assert_eq!(routes_to("203.0.113.64/27").len(), 1);
+    routes::remove(had).unwrap();
+}
+
 /// Waits until `met` holds, and tells of the routes if it never does.
 #[cfg(any(target_os = "freebsd", target_os = "netbsd", target_os = "openbsd", target_os = "illumos"))]
 fn until(what: &str, met: impl Fn() -> bool) {

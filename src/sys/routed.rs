@@ -140,8 +140,8 @@ impl Installed {
             }
             false => None,
         };
-        let installed = Installed {
-            routes,
+        let mut installed = Installed {
+            routes: Vec::with_capacity(routes.len()),
             state: builder.state,
             #[cfg(windows)]
             _firewall: firewall,
@@ -152,9 +152,13 @@ impl Installed {
             #[cfg(target_os = "illumos")]
             twins,
         };
-        if let Some(error) = installed.routes.iter().find_map(|route| routes::add(route).err()) {
-            let _ = installed.remove();
-            return Err(error);
+        // What goes on a failure is what was added: a route the system had already stays.
+        for route in routes {
+            if let Err(error) = routes::add(&route) {
+                let _ = installed.remove();
+                return Err(error);
+            }
+            installed.routes.push(route);
         }
         Ok(installed)
     }
